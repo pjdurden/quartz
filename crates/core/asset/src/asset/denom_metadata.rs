@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn encoding_round_trip_succeeds() {
-        let metadata = super::Metadata::try_from("upenumbra").unwrap();
+        let metadata = super::Metadata::try_from("uquartz").unwrap();
 
         let proto = super::pb::Metadata::from(metadata.clone());
 
@@ -729,7 +729,7 @@ mod tests {
     #[test]
     #[should_panic]
     fn changing_asset_id_without_changing_denom_fails_decoding() {
-        let mut metadata = super::Metadata::try_from("upenumbra").unwrap();
+        let mut metadata = super::Metadata::try_from("uquartz").unwrap();
 
         let inner = Arc::get_mut(&mut metadata.inner).unwrap();
 

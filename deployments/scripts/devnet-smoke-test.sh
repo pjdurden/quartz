@@ -30,7 +30,7 @@ addr_a="$("$pcli" --home "$dir/wallet-a" view address 0 | tail -1)"
 addr_b="$("$pcli" --home "$dir/wallet-b" view address 0 | tail -1)"
 addr_b2="$("$pcli" --home "$dir/wallet-b" view address 5 | tail -1)"
 
-printf 'amount,denom,address\n1_000__000_000,upenumbra,%s\n' "$addr_a" > "$dir/allocations.csv"
+printf 'amount,denom,address\n1_000__000_000,uquartz,%s\n' "$addr_a" > "$dir/allocations.csv"
 cat > "$dir/validators.json" <<'EOF'
 [
   {
@@ -62,8 +62,8 @@ echo "== wallet A balance at genesis"
 "$pcli" --home "$dir/wallet-a" view balance | tail -2
 
 echo "== building two transactions that spend the same note"
-"$pcli" --home "$dir/wallet-a" tx --offline "$dir/tx1.json" send --to "$addr_b" 100penumbra | tail -1
-"$pcli" --home "$dir/wallet-a" tx --offline "$dir/tx2.json" send --to "$addr_b2" 250penumbra | tail -1
+"$pcli" --home "$dir/wallet-a" tx --offline "$dir/tx1.json" send --to "$addr_b" 100quartz | tail -1
+"$pcli" --home "$dir/wallet-a" tx --offline "$dir/tx2.json" send --to "$addr_b2" 250quartz | tail -1
 
 echo "== broadcasting the first (expected: confirmed)"
 "$pcli" --home "$dir/wallet-a" tx broadcast "$dir/tx1.json" | tail -1
@@ -78,7 +78,7 @@ echo "rejected as expected"
 
 echo "== wallet B balance, then B spends"
 "$pcli" --home "$dir/wallet-b" view balance | tail -2
-"$pcli" --home "$dir/wallet-b" tx send --to "$addr_a" 40penumbra | tail -1
+"$pcli" --home "$dir/wallet-b" tx send --to "$addr_a" 40quartz | tail -1
 "$pcli" --home "$dir/wallet-b" view balance | tail -2
 
 echo "PASS (logs and wallets in $dir)"

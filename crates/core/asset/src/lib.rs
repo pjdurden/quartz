@@ -15,8 +15,8 @@ pub use value::{Value, ValueView};
 
 pub static STAKING_TOKEN_DENOM: Lazy<asset::Metadata> = Lazy::new(|| {
     asset::Cache::with_known_assets()
-        .get_unit("upenumbra")
-        .expect("unable to get upenumbra denom, which should be hardcoded")
+        .get_unit("uquartz")
+        .expect("unable to get uquartz denom, which should be hardcoded")
         .base()
 });
 pub static STAKING_TOKEN_ASSET_ID: Lazy<asset::Id> = Lazy::new(|| STAKING_TOKEN_DENOM.id());

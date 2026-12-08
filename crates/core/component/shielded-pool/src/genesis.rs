@@ -57,8 +57,8 @@ impl Default for Content {
         Self {
             shielded_pool_params: ShieldedPoolParameters::default(),
             allocations: vec![
-                allocation(1000, "penumbra", &penumbra_sdk_keys::test_keys::ADDRESS_0),
-                allocation(100, "penumbra", &penumbra_sdk_keys::test_keys::ADDRESS_1),
+                allocation(1000, "quartz", &penumbra_sdk_keys::test_keys::ADDRESS_0),
+                allocation(100, "quartz", &penumbra_sdk_keys::test_keys::ADDRESS_1),
             ],
         }
     }

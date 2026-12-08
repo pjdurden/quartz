@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn asset_id_encoding() {
-        let id = Id::from_raw_denom("upenumbra");
+        let id = Id::from_raw_denom("uquartz");
 
         let bech32m_id = format!("{id}");
 
@@ -152,7 +152,7 @@ mod tests {
         }
         .encode_to_vec();
         let proto3 = pb::AssetId {
-            alt_base_denom: "upenumbra".to_owned(),
+            alt_base_denom: "uquartz".to_owned(),
             ..Default::default()
         }
         .encode_to_vec();
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn bytes_to_bech32() {
-        for denom in ["upenumbra", "ugm", "ugn", "transfer/channel-0/uatom"] {
+        for denom in ["uquartz", "ugm", "ugn", "transfer/channel-0/uatom"] {
             let id = Id::from_raw_denom(denom);
             assert_eq!(id.0, quartz_crypto::asset_id(denom));
 

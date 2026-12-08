@@ -173,7 +173,7 @@ mod tests {
         assert_eq!(wallet_id, *test_keys::WALLET_ID);
 
         let bech32m = wallet_id.to_string();
-        assert!(bech32m.starts_with("penumbrawalletid1"));
+        assert!(bech32m.starts_with("quartzwalletid1"));
         assert_eq!(bech32m.parse::<WalletId>().expect("valid id"), wallet_id);
 
         let decoded = WalletId::decode(wallet_id.encode_to_vec().as_ref()).expect("valid id");

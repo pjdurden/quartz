@@ -62,7 +62,7 @@ impl Info {
         let last_block_app_hash = state.root_hash().await?.0.to_vec().try_into()?;
 
         Ok(response::Info {
-            data: "penumbra".to_string(),
+            data: "quartz".to_string(),
             version: ABCI_INFO_VERSION.to_string(),
             app_version,
             last_block_height,

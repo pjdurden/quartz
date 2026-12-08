@@ -158,7 +158,7 @@ pub enum NetworkCommand {
         /// Described as "simple" because the single value will be reused
         /// for all gas price types: block space, compact block space, verification, and execution.
         /// The numeric value is one-thousandths of the base unit of the fee token,
-        /// so `--gas-price-simple=1000` means all resources will have a cost of 1upenumbra.
+        /// so `--gas-price-simple=1000` means all resources will have a cost of 1uquartz.
         #[clap(long)]
         gas_price_simple: Option<u64>,
         /// Base hostname for a validator's p2p service. If multiple validators

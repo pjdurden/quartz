@@ -31,15 +31,15 @@ impl Cache {
         let known_assets = vec![
             Metadata {
                 inner: Arc::new(denom_metadata::Inner::new(
-                    "upenumbra".to_string(),
+                    "uquartz".to_string(),
                     vec![
                         denom_metadata::BareDenomUnit {
                             exponent: 6,
-                            denom: "penumbra".to_string(),
+                            denom: "quartz".to_string(),
                         },
                         denom_metadata::BareDenomUnit {
                             exponent: 3,
-                            denom: "mpenumbra".to_string(),
+                            denom: "mquartz".to_string(),
                         },
                     ],
                 )),

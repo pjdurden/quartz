@@ -73,13 +73,13 @@ mod tests {
     fn test_registry_native_token() {
         // We should be able to use `parse_base` with the valid base denomination.
         let base_denom = Cache::with_known_assets()
-            .get_unit("upenumbra")
+            .get_unit("uquartz")
             .unwrap()
             .base();
-        assert_eq!(format!("{base_denom}"), "upenumbra".to_string());
+        assert_eq!(format!("{base_denom}"), "uquartz".to_string());
 
         // If we try to use `parse_base` with a display denomination, we should get `None`.
-        let display_denoms = vec!["mpenumbra", "penumbra"];
+        let display_denoms = vec!["mquartz", "quartz"];
         for display_denom in &display_denoms {
             assert!(REGISTRY.parse_denom(display_denom).is_none());
         }
@@ -90,24 +90,24 @@ mod tests {
 
             assert_eq!(
                 format!("{}", parsed_display_denom.base()),
-                "upenumbra".to_string()
+                "uquartz".to_string()
             );
 
             assert_eq!(format!("{parsed_display_denom}"), display_denom)
         }
 
-        // The base denomination (upenumbra) can also be used for display purposes.
-        let parsed_display_denom = REGISTRY.parse_unit("upenumbra");
+        // The base denomination (uquartz) can also be used for display purposes.
+        let parsed_display_denom = REGISTRY.parse_unit("uquartz");
         assert_eq!(
             format!("{}", parsed_display_denom.base()),
-            "upenumbra".to_string()
+            "uquartz".to_string()
         );
     }
 
     #[test]
     fn test_displaydenom_format_value() {
         // with exponent 6, 1782000 formats to 1.782
-        let penumbra_sdk_display_denom = REGISTRY.parse_unit("penumbra");
+        let penumbra_sdk_display_denom = REGISTRY.parse_unit("quartz");
         assert_eq!(
             penumbra_sdk_display_denom.format_value(1782000u64.into()),
             "1.782"
@@ -122,16 +122,16 @@ mod tests {
         );
 
         // with exponent 3, 1782000 formats to 1782
-        let mpenumbra_sdk_display_denom = REGISTRY.parse_unit("mpenumbra");
+        let mquartz_sdk_display_denom = REGISTRY.parse_unit("mquartz");
         assert_eq!(
-            mpenumbra_sdk_display_denom.format_value(1782000u64.into()),
+            mquartz_sdk_display_denom.format_value(1782000u64.into()),
             "1782"
         );
 
         // with exponent 0, 1782000 formats to 1782000
-        let upenumbra_sdk_display_denom = REGISTRY.parse_unit("upenumbra");
+        let uquartz_sdk_display_denom = REGISTRY.parse_unit("uquartz");
         assert_eq!(
-            upenumbra_sdk_display_denom.format_value(1782000u64.into()),
+            uquartz_sdk_display_denom.format_value(1782000u64.into()),
             "1782000"
         );
     }
@@ -139,35 +139,35 @@ mod tests {
     #[test]
     fn best_unit_for() {
         let base_denom = Cache::with_known_assets()
-            .get_unit("upenumbra")
+            .get_unit("uquartz")
             .unwrap()
             .base();
 
         assert_eq!(
             base_denom.best_unit_for(0u64.into()).to_string(),
-            "penumbra"
+            "quartz"
         );
         assert_eq!(
             base_denom.best_unit_for(999u64.into()).to_string(),
-            "upenumbra"
+            "uquartz"
         );
         assert_eq!(
             base_denom.best_unit_for(1_000u64.into()).to_string(),
-            "mpenumbra"
+            "mquartz"
         );
         assert_eq!(
             base_denom.best_unit_for(999_999u64.into()).to_string(),
-            "mpenumbra"
+            "mquartz"
         );
         assert_eq!(
             base_denom.best_unit_for(1_000_000u64.into()).to_string(),
-            "penumbra"
+            "quartz"
         );
     }
 
     #[test]
     fn test_displaydenom_parse_value() {
-        let penumbra_sdk_display_denom = REGISTRY.parse_unit("penumbra");
+        let penumbra_sdk_display_denom = REGISTRY.parse_unit("quartz");
         assert!(penumbra_sdk_display_denom.parse_value("1.2.3").is_err());
 
         assert_eq!(
@@ -179,18 +179,18 @@ mod tests {
             6700001u64.into()
         );
 
-        let mpenumbra_sdk_display_denom = REGISTRY.parse_unit("mpenumbra");
+        let mquartz_sdk_display_denom = REGISTRY.parse_unit("mquartz");
         assert_eq!(
-            mpenumbra_sdk_display_denom.parse_value("1782").unwrap(),
+            mquartz_sdk_display_denom.parse_value("1782").unwrap(),
             1782000u64.into()
         );
-        assert!(mpenumbra_sdk_display_denom
+        assert!(mquartz_sdk_display_denom
             .parse_value("1782.0001")
             .is_err());
 
-        let upenumbra_sdk_display_denom = REGISTRY.parse_unit("upenumbra");
+        let uquartz_sdk_display_denom = REGISTRY.parse_unit("uquartz");
         assert_eq!(
-            upenumbra_sdk_display_denom.parse_value("1782000").unwrap(),
+            uquartz_sdk_display_denom.parse_value("1782000").unwrap(),
             1782000u64.into()
         );
     }
@@ -207,14 +207,14 @@ mod tests {
         fn displaydenom_parsing_formatting_roundtrip(
             v: u128
         ) {
-            let penumbra_sdk_display_denom = REGISTRY.parse_unit("penumbra");
+            let penumbra_sdk_display_denom = REGISTRY.parse_unit("quartz");
             let formatted = penumbra_sdk_display_denom.format_value(v.into());
             let parsed = penumbra_sdk_display_denom.parse_value(&formatted);
             assert_eq!(v, u128::from(parsed.unwrap()));
 
-            let mpenumbra_sdk_display_denom = REGISTRY.parse_unit("mpenumbra");
-            let formatted = mpenumbra_sdk_display_denom.format_value(v.into());
-            let parsed = mpenumbra_sdk_display_denom.parse_value(&formatted);
+            let mquartz_sdk_display_denom = REGISTRY.parse_unit("mquartz");
+            let formatted = mquartz_sdk_display_denom.format_value(v.into());
+            let parsed = mquartz_sdk_display_denom.parse_value(&formatted);
             assert_eq!(v, u128::from(parsed.unwrap()));
         }
     }
