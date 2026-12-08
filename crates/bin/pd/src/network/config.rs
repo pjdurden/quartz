@@ -295,12 +295,12 @@ pub fn canonicalize_path(input: &str) -> PathBuf {
 }
 
 /// Convert an optional CLI arg into a [`PathBuf`], defaulting to
-/// `~/.penumbra/network_data`.
+/// `~/.quartz/network_data`.
 pub fn get_network_dir(network_dir: Option<PathBuf>) -> PathBuf {
-    // By default output directory will be in `~/.penumbra/network_data/`
+    // By default output directory will be in `~/.quartz/network_data/`
     match network_dir {
         Some(o) => o,
-        None => canonicalize_path("~/.penumbra/network_data"),
+        None => canonicalize_path("~/.quartz/network_data"),
     }
 }
 

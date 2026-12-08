@@ -348,7 +348,7 @@ impl NetworkConfig {
 
 /// Create a new testnet definition, including genesis and at least one
 /// validator config. Write all configs to the target testnet dir,
-/// defaulting to `~/.penumbra/<chain_id>`.
+/// defaulting to `~/.quartz/<chain_id>`.
 #[allow(clippy::too_many_arguments)]
 pub fn network_generate(
     network_dir: Option<PathBuf>,
