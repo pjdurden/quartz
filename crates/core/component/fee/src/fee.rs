@@ -3,7 +3,6 @@ use penumbra_sdk_proto::{penumbra::core::component::fee::v1 as pb, DomainType};
 use std::fmt;
 use std::str::FromStr;
 
-use decaf377::Fr;
 use penumbra_sdk_asset::{asset, balance, Balance, Value, STAKING_TOKEN_ASSET_ID};
 use penumbra_sdk_num::Amount;
 
@@ -43,10 +42,6 @@ impl Fee {
 
     pub fn balance(&self) -> balance::Balance {
         -Balance::from(self.0)
-    }
-
-    pub fn commit(&self, blinding: Fr) -> balance::Commitment {
-        self.balance().commit(blinding)
     }
 
     pub fn format(&self, cache: &asset::Cache) -> String {

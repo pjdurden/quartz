@@ -4,5 +4,5 @@ mod amount;
 pub mod fixpoint;
 mod percentage;
 
-pub use amount::{Amount, AmountVar};
+pub use amount::Amount;
 pub use percentage::Percentage;

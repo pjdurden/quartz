@@ -2,46 +2,22 @@
 name = "penumbra-sdk-tct"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "The tiered commitment tree for Penumbra"
+description = "The note commitment tree: domain types over the quartz-crypto tree"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
 
 [features]
+# Kept so dependents still resolve while they are converted; they do nothing.
+parallel = []
+r1cs = []
 internal = []
-arbitrary = ["proptest", "proptest-derive"]
-r1cs = ["ark-r1cs-std", "ark-relations", "decaf377/r1cs", "poseidon377/r1cs"]
-parallel = ["ark-r1cs-std/parallel", "ark-ff/parallel", "decaf377/parallel", "poseidon377/parallel"]
+arbitrary = []
 
 [dependencies]
-ark-ed-on-bls12-377 = "0.4"
-ark-ff = {workspace = true, default-features = false}
-ark-r1cs-std = {workspace = true, optional = true, default-features = false}
-ark-relations = {workspace = true, optional = true}
-ark-serialize = {workspace = true}
-async-trait = {workspace = true}
-blake2b_simd = {workspace = true}
-decaf377 = {workspace = true, default-features = true}
-derivative = {workspace = true}
-futures = {workspace = true}
-getrandom = {workspace = true, features = ["js"]}
-hash_hasher = "2"
+anyhow = {workspace = true}
 hex = {workspace = true}
-im = {workspace = true, features = ["serde"]}
-once_cell = {workspace = true}
-parking_lot = {workspace = true}
 penumbra-sdk-proto = {workspace = true, default-features = true}
-poseidon377 = {workspace = true, features = ["r1cs"]}
-proptest = {workspace = true, optional = true}
-proptest-derive = {workspace = true, optional = true}
-rand = {workspace = true}
-serde = {workspace = true, features = ["derive", "rc"]}
+quartz-crypto = {workspace = true}
+serde = {workspace = true, features = ["derive"]}
 thiserror = {workspace = true}
-tracing = {workspace = true}
-
-[dev-dependencies]
-static_assertions = "1"
-proptest = {workspace = true}
-proptest-derive = {workspace = true}
-serde_json = {workspace = true}
-getrandom = {workspace = true}

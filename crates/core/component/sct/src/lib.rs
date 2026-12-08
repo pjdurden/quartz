@@ -15,5 +15,5 @@ mod nullifier;
 mod source;
 
 pub use nullification_info::NullificationInfo;
-pub use nullifier::{Nullifier, NullifierVar};
+pub use nullifier::Nullifier;
 pub use source::CommitmentSource;

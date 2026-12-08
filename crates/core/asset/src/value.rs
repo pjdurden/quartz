@@ -1,24 +1,19 @@
 //! Values (?)
 
-use ark_ff::ToConstraintField;
-use ark_r1cs_std::prelude::*;
-use ark_relations::r1cs::SynthesisError;
-use decaf377::{r1cs::FqVar, Fq};
-
 use std::{
     convert::{TryFrom, TryInto},
     str::FromStr,
 };
 
 use anyhow::Context;
-use penumbra_sdk_num::{Amount, AmountVar};
+use penumbra_sdk_num::Amount;
 use penumbra_sdk_proto::{penumbra::core::asset::v1 as pb, DomainType};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::EquivalentValue;
 use crate::{
-    asset::{AssetIdVar, Cache, Id, Metadata, REGISTRY},
+    asset::{Cache, Id, Metadata, REGISTRY},
     EstimatedPrice,
 };
 
@@ -189,7 +184,9 @@ impl TryFrom<pb::Value> for Value {
                 .try_into()?,
             asset_id: value
                 .asset_id
-                .ok_or_else(|| anyhow::anyhow!("missing balance commitment"))?
+                .ok_or_else(|| {
+                    anyhow::anyhow!("could not deserialize Value: missing asset_id field")
+                })?
                 .try_into()?,
         })
     }
@@ -281,80 +278,6 @@ impl Value {
     }
 }
 
-#[derive(Clone)]
-pub struct ValueVar {
-    pub amount: AmountVar,
-    pub asset_id: AssetIdVar,
-}
-
-impl AllocVar<Value, Fq> for ValueVar {
-    fn new_variable<T: std::borrow::Borrow<Value>>(
-        cs: impl Into<ark_relations::r1cs::Namespace<Fq>>,
-        f: impl FnOnce() -> Result<T, SynthesisError>,
-        mode: ark_r1cs_std::prelude::AllocationMode,
-    ) -> Result<Self, SynthesisError> {
-        let ns = cs.into();
-        let cs = ns.cs();
-        let inner: Value = *f()?.borrow();
-
-        let amount_var = AmountVar::new_variable(cs.clone(), || Ok(inner.amount), mode)?;
-        let asset_id_var = AssetIdVar::new_variable(cs, || Ok(inner.asset_id), mode)?;
-        Ok(Self {
-            amount: amount_var,
-            asset_id: asset_id_var,
-        })
-    }
-}
-
-impl ToConstraintField<Fq> for Value {
-    fn to_field_elements(&self) -> Option<Vec<Fq>> {
-        let mut elements = Vec::new();
-        elements.extend_from_slice(&self.amount.to_field_elements()?);
-        elements.extend_from_slice(&self.asset_id.to_field_elements()?);
-        Some(elements)
-    }
-}
-
-impl EqGadget<Fq> for ValueVar {
-    fn is_eq(&self, other: &Self) -> Result<Boolean<Fq>, SynthesisError> {
-        let amount_eq = self.amount.is_eq(&other.amount)?;
-        let asset_id_eq = self.asset_id.is_eq(&other.asset_id)?;
-        amount_eq.and(&asset_id_eq)
-    }
-}
-
-impl R1CSVar<Fq> for ValueVar {
-    type Value = Value;
-
-    fn cs(&self) -> ark_relations::r1cs::ConstraintSystemRef<Fq> {
-        self.amount.cs()
-    }
-
-    fn value(&self) -> Result<Self::Value, SynthesisError> {
-        Ok(Value {
-            amount: self.amount.value()?,
-            asset_id: self.asset_id.value()?,
-        })
-    }
-}
-
-impl ValueVar {
-    pub fn amount(&self) -> FqVar {
-        self.amount.amount.clone()
-    }
-
-    pub fn negate(&self) -> Result<ValueVar, SynthesisError> {
-        Ok(ValueVar {
-            amount: self.amount.negate()?,
-            asset_id: self.asset_id.clone(),
-        })
-    }
-
-    pub fn asset_id(&self) -> FqVar {
-        self.asset_id.asset_id.clone()
-    }
-}
-
 impl FromStr for Value {
     type Err = anyhow::Error;
 
@@ -410,15 +333,12 @@ impl FromStr for Value {
 
 #[cfg(test)]
 mod tests {
-    use decaf377::Fr;
-    use std::ops::Deref;
-
-    use crate::{balance::commitment::VALUE_BLINDING_GENERATOR, Balance};
+    use crate::Balance;
 
     use super::*;
 
     #[test]
-    fn sum_balance_commitments() {
+    fn sum_balances() {
         let pen_denom = crate::asset::Cache::with_known_assets()
             .get_unit("upenumbra")
             .unwrap()
@@ -430,70 +350,31 @@ mod tests {
 
         let pen_id = Id::from(pen_denom);
         let atom_id = Id::from(atom_denom);
+        assert_ne!(pen_id, atom_id);
 
         // some values of different types
-        let v1 = Value {
-            amount: 10u64.into(),
-            asset_id: pen_id,
+        let value = |amount: u64, asset_id| Value {
+            amount: amount.into(),
+            asset_id,
         };
-        let v2 = Value {
-            amount: 8u64.into(),
-            asset_id: pen_id,
-        };
-        let v3 = Value {
-            amount: 2u64.into(),
-            asset_id: pen_id,
-        };
-        let v4 = Value {
-            amount: 13u64.into(),
-            asset_id: atom_id,
-        };
-        let v5 = Value {
-            amount: 17u64.into(),
-            asset_id: atom_id,
-        };
-        let v6 = Value {
-            amount: 30u64.into(),
-            asset_id: atom_id,
-        };
+        let v1 = value(10, pen_id);
+        let v2 = value(8, pen_id);
+        let v3 = value(2, pen_id);
+        let v4 = value(13, atom_id);
+        let v5 = value(17, atom_id);
+        let v6 = value(30, atom_id);
 
-        // some random-looking blinding factors
-        let b1 = Fr::from(129u64).inverse().unwrap();
-        let b2 = Fr::from(199u64).inverse().unwrap();
-        let b3 = Fr::from(121u64).inverse().unwrap();
-        let b4 = Fr::from(179u64).inverse().unwrap();
-        let b5 = Fr::from(379u64).inverse().unwrap();
-        let b6 = Fr::from(879u64).inverse().unwrap();
+        // values of each type sum to 0, so the total balance is zero...
+        let total = Balance::from(v1) - Balance::from(v2) - Balance::from(v3)
+            + Balance::from(v4)
+            + Balance::from(v5)
+            - Balance::from(v6);
+        assert!(total.is_zero());
 
-        // form commitments
-        let c1 = v1.commit(b1);
-        let c2 = v2.commit(b2);
-        let c3 = v3.commit(b3);
-        let c4 = v4.commit(b4);
-        let c5 = v5.commit(b5);
-        let c6 = v6.commit(b6);
-
-        // values sum to 0, so this is a commitment to 0...
-        let c0 = c1 - c2 - c3 + c4 + c5 - c6;
-        // with the following synthetic blinding factor:
-        let b0 = b1 - b2 - b3 + b4 + b5 - b6;
-
-        // so c0 = 0 * G_v1 + 0 * G_v2 + b0 * H
-        assert_eq!(c0.0, b0 * VALUE_BLINDING_GENERATOR.deref());
-
-        // Now we do the same, but using the `Balance` structure.
-        let balance1 = Balance::from(v1);
-        let balance2 = Balance::from(v2);
-        let balance3 = Balance::from(v3);
-        let balance4 = Balance::from(v4);
-        let balance5 = Balance::from(v5);
-        let balance6 = Balance::from(v6);
-
-        let balance_total = balance1 - balance2 - balance3 + balance4 + balance5 - balance6;
-        assert_eq!(balance_total.commit(b0), c0);
-        // The commitment derived from the `Balance` structure is equivalent to `c0` when it was
-        // computed using the summed synthetic blinding factor `b0`, where we took care to use the
-        // same signs.
+        // ...and leaving one value out leaves exactly that value required.
+        let partial = total + v6;
+        assert_eq!(partial.provided().collect::<Vec<_>>(), vec![v6]);
+        assert_eq!(partial.required().count(), 0);
     }
 
     #[test]

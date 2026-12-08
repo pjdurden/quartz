@@ -33,12 +33,10 @@ members = [
   "crates/custody",
   "crates/custody-ledger-usb",
   "crates/misc/measure",
-  "crates/misc/tct-visualize",
   "crates/proto",
   "crates/test/mock-client",
   "crates/test/mock-consensus",
   "crates/test/mock-tendermint-proxy",
-  "crates/test/tct-property-test",
   "crates/test/tracing-subscriber",
   "crates/util/auto-https",
   "crates/util/tendermint-proxy",
@@ -160,6 +158,7 @@ penumbra-sdk-proto                   = { default-features = false, version = "2.
 penumbra-sdk-sct                     = { default-features = false, version = "2.1.1", path = "crates/core/component/sct" }
 penumbra-sdk-shielded-pool           = { default-features = false, version = "2.1.1", path = "crates/core/component/shielded-pool" }
 penumbra-sdk-stake                   = { default-features = false, version = "2.1.1", path = "crates/core/component/stake" }
+quartz-crypto                        = { version = "2.1.1", path = "crates/crypto/quartz-crypto" }
 penumbra-sdk-tct                     = { default-features = false, version = "2.1.1", path = "crates/crypto/tct" }
 penumbra-sdk-test-subscriber         = { version = "2.1.1", path = "crates/test/tracing-subscriber" }
 penumbra-sdk-tower-trace             = { version = "2.1.1", path = "crates/util/tower-trace" }

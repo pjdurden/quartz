@@ -1,37 +1,20 @@
 #![deny(clippy::unwrap_used)]
 #![cfg_attr(docsrs, feature(doc_auto_cfg))]
+//! The shielded pool: notes, private transfers between them, and the chain
+//! component that tracks commitments and nullifiers.
+
 #[cfg(feature = "component")]
 pub mod component;
 
-
 pub mod event;
-pub mod fmd;
 pub mod genesis;
 pub mod params;
 pub mod state_key;
 
 pub mod note;
-mod note_payload;
-pub mod rseed;
+pub mod transfer;
 
-pub use note::{Note, NoteCiphertext, NoteView};
-pub use note_payload::NotePayload;
-pub use rseed::Rseed;
-
-pub mod convert;
-pub mod nullifier_derivation;
-pub mod output;
-pub mod spend;
-
-pub mod backref;
-pub use backref::{Backref, EncryptedBackref};
-
-pub use convert::{ConvertCircuit, ConvertProof, ConvertProofPrivate, ConvertProofPublic};
-pub use nullifier_derivation::{
-    NullifierDerivationCircuit, NullifierDerivationProof, NullifierDerivationProofPrivate,
-    NullifierDerivationProofPublic,
-};
-pub use output::{Output, OutputCircuit, OutputPlan, OutputProof, OutputView};
-pub use spend::{
-    Spend, SpendCircuit, SpendPlan, SpendProof, SpendProofPrivate, SpendProofPublic, SpendView,
+pub use note::{Note, NotePayload};
+pub use transfer::{
+    Transfer, TransferBody, TransferInput, TransferOutput, TransferRecipient, UnprovenTransfer,
 };

@@ -4,7 +4,7 @@ use penumbra_sdk_proto::core::keys::v1;
 use penumbra_sdk_proto::{penumbra::core::keys::v1 as pb, serializers::bech32str, DomainType};
 
 /// The hash of a full viewing key, used as an account identifier.
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(try_from = "pb::WalletId", into = "pb::WalletId")]
 pub struct WalletId(pub [u8; 32]);
 
@@ -46,5 +46,16 @@ impl std::fmt::Display for WalletId {
             bech32str::wallet_id::BECH32_PREFIX,
             bech32str::Bech32m,
         ))
+    }
+}
+
+impl std::str::FromStr for WalletId {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        pb::WalletId {
+            inner: bech32str::decode(s, bech32str::wallet_id::BECH32_PREFIX, bech32str::Bech32m)?,
+        }
+        .try_into()
     }
 }

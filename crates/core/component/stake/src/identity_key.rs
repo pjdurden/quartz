@@ -7,28 +7,32 @@ use penumbra_sdk_proto::{
 };
 use serde::{Deserialize, Serialize};
 
-use decaf377_rdsa::{SpendAuth, VerificationKeyBytes};
+use quartz_crypto::sign::VerificationKey;
 
 /// The length of an identity key in bytes.
-/// TODO(erwan): move this to the keys crate, one day.
 pub const IDENTITY_KEY_LEN_BYTES: usize = 32;
 
-/// The root of a validator's identity.
+/// The root of a validator's identity: the hash of its ML-DSA-65 identity
+/// verification key.
 ///
-/// This key is a [`SpendAuth`] [`VerificationKey`]; currently, the wallet
-/// software reuses an account's spend authorization key as the validator
-/// identity, but there is no real requirement that it must be generated that
-/// way.
-///
-/// Using a [`SpendAuth`] key means that validators can reuse code and processes
-/// designed for custodying funds to protect their identity.
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+/// The verification key itself (1952 bytes) is carried in the validator
+/// definition; the 32-byte hash is what the rest of the chain uses to name the
+/// validator.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "pb::IdentityKey", into = "pb::IdentityKey")]
-pub struct IdentityKey(pub VerificationKeyBytes<SpendAuth>);
+pub struct IdentityKey(pub [u8; IDENTITY_KEY_LEN_BYTES]);
 
 impl IdentityKey {
     pub fn to_bytes(&self) -> [u8; IDENTITY_KEY_LEN_BYTES] {
-        self.0.into()
+        self.0
+    }
+
+    /// The identity key of a verification key.
+    pub fn from_verification_key(vk: &VerificationKey) -> Self {
+        Self(quartz_crypto::field::shake::<32>(
+            "quartz.validator.identity",
+            &[vk.as_bytes()],
+        ))
     }
 }
 
@@ -67,7 +71,7 @@ impl DomainType for IdentityKey {
 impl From<IdentityKey> for pb::IdentityKey {
     fn from(ik: IdentityKey) -> Self {
         pb::IdentityKey {
-            ik: ik.0.as_ref().to_vec(),
+            ik: ik.0.to_vec(),
         }
     }
 }
@@ -75,7 +79,9 @@ impl From<IdentityKey> for pb::IdentityKey {
 impl TryFrom<pb::IdentityKey> for IdentityKey {
     type Error = anyhow::Error;
     fn try_from(ik: pb::IdentityKey) -> Result<Self, Self::Error> {
-        Ok(Self(ik.ik.as_slice().try_into()?))
+        Ok(Self(ik.ik.as_slice().try_into().map_err(|_| {
+            anyhow::anyhow!("identity key must be {IDENTITY_KEY_LEN_BYTES} bytes")
+        })?))
     }
 }
 

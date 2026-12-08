@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use serde_unit_struct::{Deserialize_unit_struct, Serialize_unit_struct};
 use serde_with::{serde_as, DisplayFromStr};
 
-use crate::{DelegationToken, FundingStream, FundingStreams, GovernanceKey, IdentityKey};
+use quartz_crypto::sign::VerificationKey;
+
+use crate::{DelegationToken, FundingStream, FundingStreams, IdentityKey};
 
 mod bonding;
 mod definition;
@@ -30,8 +32,9 @@ pub struct Validator {
     /// The validator's identity verification key.
     pub identity_key: IdentityKey,
 
-    /// The validator's governance verification key.
-    pub governance_key: GovernanceKey,
+    /// The validator's ML-DSA-65 identity verification key. Its hash is the
+    /// identity key; definitions are signed with it.
+    pub identity_verification_key: VerificationKey,
 
     /// The validator's consensus key, used by Tendermint for signing blocks and
     /// other consensus operations.
@@ -102,9 +105,8 @@ pub struct ValidatorToml {
     #[serde_as(as = "DisplayFromStr")]
     pub identity_key: IdentityKey,
 
-    /// The validator's governance verification key.
-    #[serde_as(as = "DisplayFromStr")]
-    pub governance_key: GovernanceKey,
+    /// The validator's identity verification key, hex-encoded.
+    pub identity_verification_key: String,
 
     /// The validator's consensus key, used by Tendermint for signing blocks and
     /// other consensus operations.
@@ -123,7 +125,7 @@ impl From<Validator> for ValidatorToml {
     fn from(v: Validator) -> Self {
         ValidatorToml {
             identity_key: v.identity_key,
-            governance_key: v.governance_key,
+            identity_verification_key: hex::encode(v.identity_verification_key.as_bytes()),
             consensus_key: v.consensus_key,
             name: v.name,
             website: v.website,
@@ -155,9 +157,15 @@ impl TryFrom<ValidatorToml> for Validator {
             anyhow::bail!("validator description must be less than 280 bytes");
         }
 
+        let identity_verification_key =
+            VerificationKey::from_bytes(&hex::decode(&v.identity_verification_key)?)?;
+        if IdentityKey::from_verification_key(&identity_verification_key) != v.identity_key {
+            anyhow::bail!("identity key does not match the identity verification key");
+        }
+
         Ok(Validator {
             identity_key: v.identity_key,
-            governance_key: v.governance_key,
+            identity_verification_key,
             consensus_key: v.consensus_key,
             name: v.name,
             website: v.website,
@@ -231,7 +239,8 @@ impl From<Validator> for pb::Validator {
     fn from(v: Validator) -> Self {
         pb::Validator {
             identity_key: Some(v.identity_key.into()),
-            governance_key: Some(v.governance_key.into()),
+            governance_key: None,
+            identity_verification_key: v.identity_verification_key.as_bytes().to_vec(),
             consensus_key: v.consensus_key.to_bytes(),
             name: v.name,
             website: v.website,
@@ -262,15 +271,19 @@ impl TryFrom<pb::Validator> for Validator {
             anyhow::bail!("validator description must be less than 280 bytes");
         }
 
+        let identity_verification_key =
+            VerificationKey::from_bytes(&v.identity_verification_key)?;
+        let identity_key: IdentityKey = v
+            .identity_key
+            .ok_or_else(|| anyhow::anyhow!("missing identity key"))?
+            .try_into()?;
+        if IdentityKey::from_verification_key(&identity_verification_key) != identity_key {
+            anyhow::bail!("identity key does not match the identity verification key");
+        }
+
         Ok(Validator {
-            identity_key: v
-                .identity_key
-                .ok_or_else(|| anyhow::anyhow!("missing identity key"))?
-                .try_into()?,
-            governance_key: v
-                .governance_key
-                .ok_or_else(|| anyhow::anyhow!("missing governance key"))?
-                .try_into()?,
+            identity_verification_key,
+            identity_key,
             consensus_key: tendermint::PublicKey::from_raw_ed25519(&v.consensus_key)
                 .ok_or_else(|| anyhow::anyhow!("invalid ed25519 consensus pubkey"))?,
             name: v.name,

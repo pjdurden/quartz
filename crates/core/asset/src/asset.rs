@@ -3,14 +3,12 @@ mod cache;
 mod denom;
 mod denom_metadata;
 mod id;
-mod r1cs;
 mod registry;
 
 pub use cache::Cache;
 pub use denom::Denom;
 pub use denom_metadata::{Metadata, Unit};
-pub use id::{Id, VALUE_GENERATOR_DOMAIN_SEP};
-pub use r1cs::AssetIdVar;
+pub use id::Id;
 pub use registry::{Registry, REGISTRY};
 
 // #[derive(Clone, Debug, Serialize, Deserialize)]

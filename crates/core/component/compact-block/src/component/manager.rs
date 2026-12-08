@@ -9,7 +9,7 @@ use penumbra_sdk_sct::component::tree::{SctManager as _, SctRead};
 use penumbra_sdk_shielded_pool::component::NoteManager as _;
 use tracing::instrument;
 
-use crate::{state_key, CompactBlock};
+use crate::{state_key, CompactBlock, StatePayload};
 
 #[async_trait]
 pub trait CompactBlockManager: StateWrite {
@@ -30,7 +30,6 @@ impl<T: StateWrite + ?Sized> CompactBlockManager for T {}
 trait Inner: StateWrite {
     #[instrument(skip_all)]
     async fn finalize_compact_block(&mut self, end_epoch: bool) -> Result<()> {
-        use penumbra_sdk_shielded_pool::component::StateReadExt as _;
         // Find out what our block height is (this is set even during the genesis block)
         let height = self
             .get_block_height()
@@ -59,16 +58,6 @@ trait Inner: StateWrite {
             (None, Vec::new())
         };
 
-        let fmd_parameters = if height == 0 {
-            Some(
-                self.get_current_fmd_parameters()
-                    .await
-                    .context("could not get FMD parameters")?,
-            )
-        } else {
-            None
-        };
-
         // End the block in the SCT and record the block root, epoch root if applicable, and the SCT
         // itself, storing the resultant block and epoch root if applicable in the compact block.
         let (block_root, epoch_root) = self
@@ -82,15 +71,8 @@ trait Inner: StateWrite {
             .into_iter()
             // Strip the sources of transaction IDs
             .map(|(pos, note, source)| (pos, (note, source.stripped()).into()));
-        let rolled_up_payloads = self
-            .pending_rolled_up_payloads()
-            .into_iter()
-            .map(|(pos, commitment)| (pos, commitment.into()));
-
         // Sort the payloads by position and put them in the compact block
-        let mut state_payloads = note_payloads
-            .chain(rolled_up_payloads)
-            .collect::<Vec<_>>();
+        let mut state_payloads = note_payloads.collect::<Vec<(_, StatePayload)>>();
         state_payloads.sort_by_key(|(pos, _)| *pos);
         let state_payloads = state_payloads
             .into_iter()
@@ -113,7 +95,6 @@ trait Inner: StateWrite {
             nullifiers,
             block_root,
             epoch_root,
-            fmd_parameters,
             app_parameters_updated,
             gas_prices,
             alt_gas_prices,

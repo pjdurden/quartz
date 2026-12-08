@@ -1,62 +1,46 @@
-//! Hardcoded test keys used by the `Default` genesis state and test code.
+//! Test keys used by the `Default` genesis state and test code.
 
 use once_cell::sync::Lazy;
 
 use crate::{
-    keys::{Bip44Path, SpendKey, WalletId},
+    keys::{SeedPhrase, SpendKey, WalletId},
     Address, FullViewingKey,
 };
 
-/// This address is for test purposes, allocations were added beginning with
-/// the 062-Iapetus testnet.
-/// Previously the test data was generated using BIP39 derivation starting with
-/// the 016-Pandia testnet.
+/// The seed phrase of the test wallet. Never use it for anything of value.
 pub const SEED_PHRASE: &str = "comfort ten front cycle churn burger oak absent rice ice urge result art couple benefit cabbage frequent obscure hurry trick segment cool job debate";
 
-/// These addresses both correspond to the test wallet above.
-pub const ADDRESS_0_STR: &str = "penumbra147mfall0zr6am5r45qkwht7xqqrdsp50czde7empv7yq2nk3z8yyfh9k9520ddgswkmzar22vhz9dwtuem7uxw0qytfpv7lk3q9dp8ccaw2fn5c838rfackazmgf3ahh09cxmz";
-/// These addresses both correspond to the test wallet above.
-pub const ADDRESS_1_STR: &str = "penumbra1vmmz304hjlkjq6xv4al5dqumvgk3ek82rneagj07vdqkudjvl6y7zxzr5k6qq24yc7yyyekpu9qm7ef3acg2u8p950hs6hu3e73guq5pfmmvm63qudfx4qmg8h7fdweyw3ektn";
-
-pub static ADDRESS_0: Lazy<Address> = Lazy::new(|| {
-    ADDRESS_0_STR
+fn spend_key(account: u32) -> SpendKey {
+    let seed_phrase: SeedPhrase = SEED_PHRASE
         .parse()
-        .expect("hardcoded test addresses should be valid")
-});
-pub static ADDRESS_1: Lazy<Address> = Lazy::new(|| {
-    ADDRESS_1_STR
-        .parse()
-        .expect("hardcoded test addresses should be valid")
-});
+        .expect("hardcoded test seed phrase should be valid");
+    SpendKey::from_seed_phrase(seed_phrase, account)
+}
 
-/// The test account's spend key.
-pub static SPEND_KEY: Lazy<SpendKey> = Lazy::new(|| {
-    SpendKey::from_seed_phrase_bip44(
-        SEED_PHRASE
-            .parse()
-            .expect("hardcoded test seed phrase should be valid"),
-        &Bip44Path::new(0),
-    )
-});
+/// The spend key of account 0 of the test wallet.
+pub static SPEND_KEY: Lazy<SpendKey> = Lazy::new(|| spend_key(0));
 
-/// The test account's full viewing key, as a string.
-pub const FULL_VIEWING_KEY_STR: &str = "penumbrafullviewingkey1vzfytwlvq067g2kz095vn7sgcft47hga40atrg5zu2crskm6tyyjysm28qg5nth2fqmdf5n0q530jreumjlsrcxjwtfv6zdmfpe5kqsa5lg09";
+/// The full viewing key of account 0 of the test wallet.
+pub static FULL_VIEWING_KEY: Lazy<FullViewingKey> =
+    Lazy::new(|| SPEND_KEY.full_viewing_key().clone());
 
-/// The test account's full viewing key.
-pub static FULL_VIEWING_KEY: Lazy<FullViewingKey> = Lazy::new(|| {
-    FULL_VIEWING_KEY_STR
-        .parse()
-        .expect("hardcoded test fvk should be valid")
-});
-
+/// The wallet id of account 0 of the test wallet.
 pub static WALLET_ID: Lazy<WalletId> = Lazy::new(|| FULL_VIEWING_KEY.wallet_id());
+
+/// The address of account 0 of the test wallet.
+pub static ADDRESS_0: Lazy<Address> = Lazy::new(|| SPEND_KEY.address());
+
+/// The address of account 1 of the test wallet.
+pub static ADDRESS_1: Lazy<Address> = Lazy::new(|| spend_key(1).address());
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_fvk_matches() {
-        assert_eq!(*FULL_VIEWING_KEY, *SPEND_KEY.full_viewing_key());
+    fn test_keys_are_consistent() {
+        assert_eq!(*ADDRESS_0, FULL_VIEWING_KEY.address());
+        assert_ne!(*ADDRESS_0, *ADDRESS_1);
+        assert_eq!(*ADDRESS_0, SPEND_KEY.address());
     }
 }

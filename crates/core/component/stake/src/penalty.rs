@@ -1,5 +1,3 @@
-use ark_ff::ToConstraintField;
-use decaf377::Fq;
 use penumbra_sdk_proto::{penumbra::core::component::stake::v1 as pbs, DomainType};
 use serde::{Deserialize, Serialize};
 
@@ -92,12 +90,6 @@ impl Penalty {
                 amount: self.apply_to_amount(unbonding_amount),
                 asset_id: *STAKING_TOKEN_ASSET_ID,
             }
-    }
-}
-
-impl ToConstraintField<Fq> for Penalty {
-    fn to_field_elements(&self) -> Option<Vec<Fq>> {
-        self.0.to_field_elements()
     }
 }
 

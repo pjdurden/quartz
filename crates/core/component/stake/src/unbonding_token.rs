@@ -136,7 +136,6 @@ impl std::hash::Hash for UnbondingToken {
 
 #[cfg(test)]
 mod tests {
-    use decaf377_rdsa::{SigningKey, VerificationKey};
 
     use super::*;
 
@@ -144,8 +143,7 @@ mod tests {
     fn unbonding_token_denomination_round_trip() {
         use rand_core::OsRng;
 
-        let vk = VerificationKey::from(SigningKey::new(OsRng));
-        let ik = IdentityKey(vk.into());
+        let ik = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
         let start = 782;
 
         let token = UnbondingToken::new(ik, start);

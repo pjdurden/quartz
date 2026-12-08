@@ -67,7 +67,7 @@ impl SeedPhraseType {
     }
 }
 
-/// A mnemonic seed phrase. Used to generate [`SpendSeed`]s.
+/// A mnemonic seed phrase. Used to generate [`SpendKey`](super::SpendKey)s.
 #[derive(Clone, Debug)]
 pub struct SeedPhrase(pub Vec<String>);
 

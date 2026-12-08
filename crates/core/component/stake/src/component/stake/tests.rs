@@ -1,6 +1,5 @@
 use anyhow::ensure;
 use cnidarium::{StateDelta, TempStorage};
-use decaf377_rdsa::{SigningKey, SpendAuth, VerificationKey};
 use rand_core::OsRng;
 use tendermint::PublicKey;
 
@@ -19,8 +18,7 @@ async fn test_persistent_identity_by_ck() -> anyhow::Result<()> {
     let mut state = StateDelta::new(storage.latest_snapshot());
 
     let rng = OsRng;
-    let vk = VerificationKey::from(SigningKey::<SpendAuth>::new(OsRng));
-    let persistent_identity = IdentityKey(vk.into());
+    let persistent_identity = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
 
     let old_ck_raw = ed25519_consensus::SigningKey::new(rng)
         .verification_key()

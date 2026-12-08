@@ -18,12 +18,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f26201604c87b1e01bd3d98f8d5d9a8fcbb815e8cedb41ffccbeb4bf593a35fe"
 
 [[package]]
-name = "adler32"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aae1277d39aeec15cb388266ecc24b11c80469deae6067e17a1a7aa9e5c1f234"
-
-[[package]]
 name = "aead"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -638,30 +632,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "axum-extra"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c794b30c904f0a1c2fb7740f7df7f7972dfaa14ef6f57cb6178dc63e5dca2f04"
-dependencies = [
- "axum",
- "axum-core",
- "bytes",
- "fastrand",
- "futures-util",
- "headers",
- "http 1.2.0",
- "http-body 1.0.1",
- "http-body-util",
- "mime",
- "multer",
- "pin-project-lite",
- "serde",
- "tower 0.5.2",
- "tower-layer",
- "tower-service",
-]
-
-[[package]]
 name = "axum-server"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -781,24 +751,6 @@ dependencies = [
  "shlex",
  "syn 2.0.96",
  "which",
-]
-
-[[package]]
-name = "bip32"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e141fb0f8be1c7b45887af94c88b182472b57c96b56773250ae00cd6a14a164"
-dependencies = [
- "bs58",
- "hmac",
- "k256",
- "once_cell",
- "pbkdf2 0.12.2",
- "rand_core 0.6.4",
- "ripemd",
- "sha2 0.10.8",
- "subtle",
- "zeroize",
 ]
 
 [[package]]
@@ -985,15 +937,6 @@ dependencies = [
  "quote",
  "syn 2.0.96",
  "syn_derive",
-]
-
-[[package]]
-name = "bs58"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4"
-dependencies = [
- "sha2 0.10.8",
 ]
 
 [[package]]
@@ -1527,7 +1470,6 @@ dependencies = [
  "prost 0.13.4",
  "serde",
  "tendermint-proto 0.40.3",
- "tonic",
 ]
 
 [[package]]
@@ -1654,18 +1596,6 @@ name = "crunchy"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a81dae078cea95a014a339291cec439d2f232ebe854a9d672b796c6afafa9b7"
-
-[[package]]
-name = "crypto-bigint"
-version = "0.5.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0dc92fb57ca44df6db8059111ab3af99a63d5d0f8375d9972e319a379c6bab76"
-dependencies = [
- "generic-array",
- "rand_core 0.6.4",
- "subtle",
- "zeroize",
-]
 
 [[package]]
 name = "crypto-common"
@@ -2062,7 +1992,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
  "block-buffer 0.10.4",
- "const-oid 0.9.6",
  "crypto-common 0.1.6",
  "subtle",
 ]
@@ -2135,19 +2064,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d6ef0072f8a535281e4876be788938b528e9a1d43900b82c2569af7da799125"
 
 [[package]]
-name = "ecdsa"
-version = "0.16.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee27f32b5c5292967d2d4a9d7f1e0b0aed2c15daded5a60300e4abb9d8020bca"
-dependencies = [
- "der 0.7.9",
- "digest 0.10.7",
- "elliptic-curve",
- "rfc6979",
- "signature 2.2.0",
-]
-
-[[package]]
 name = "ed25519"
 version = "2.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2177,24 +2093,6 @@ name = "either"
 version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60b1af1c220855b6ceac025d3f6ecdd2b7c4894bfe9cd9bda4fbb4bc7c0d4cf0"
-
-[[package]]
-name = "elliptic-curve"
-version = "0.13.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5e6043086bf7973472e0c7dff2142ea0b680d30e18d9cc40f267efbf222bd47"
-dependencies = [
- "base16ct",
- "crypto-bigint",
- "digest 0.10.7",
- "ff",
- "generic-array",
- "group",
- "rand_core 0.6.4",
- "sec1",
- "subtle",
- "zeroize",
-]
 
 [[package]]
 name = "embedded-io"
@@ -2327,15 +2225,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "f4jumble"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a83e8d7fd0c526af4aad893b7c9fe41e2699ed8a776a6c74aecdeafe05afc75"
-dependencies = [
- "blake2b_simd 1.0.2",
-]
-
-[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2352,16 +2241,6 @@ name = "fastrand"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9fc0510504f03c51ada170672ac806f1f105a88aa97a5281117e1ddc3368e51a"
-
-[[package]]
-name = "ff"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ded41244b729663b1e574f1b4fb731469f69f79c17667b5d776b16cda0479449"
-dependencies = [
- "rand_core 0.6.4",
- "subtle",
-]
 
 [[package]]
 name = "fiat-crypto"
@@ -2700,7 +2579,6 @@ checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
 dependencies = [
  "typenum",
  "version_check",
- "zeroize",
 ]
 
 [[package]]
@@ -2739,17 +2617,6 @@ name = "glob"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2fabcfbdc87f4758337ca535fb41a6d701b65693ce38287d856d1674551ec9b"
-
-[[package]]
-name = "group"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0f9ef7462f7c099f518d754361858f86d8a07af53ba9af0fe635bbccb151a63"
-dependencies = [
- "ff",
- "rand_core 0.6.4",
- "subtle",
-]
 
 [[package]]
 name = "h2"
@@ -2818,12 +2685,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hash_hasher"
-version = "2.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74721d007512d0cb3338cd20f0654ac913920061a4c4d0d8708edb3f2a698c0c"
-
-[[package]]
 name = "hashbrown"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2885,30 +2746,6 @@ checksum = "765c9198f173dd59ce26ff9f95ef0aafd0a0fe01fb9d72841bc5066a4c06511d"
 dependencies = [
  "byteorder",
  "num-traits",
-]
-
-[[package]]
-name = "headers"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "322106e6bd0cba2d5ead589ddb8150a13d7c4217cf80d7c4f682ca994ccc6aa9"
-dependencies = [
- "base64 0.21.7",
- "bytes",
- "headers-core",
- "http 1.2.0",
- "httpdate",
- "mime",
- "sha1",
-]
-
-[[package]]
-name = "headers-core"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54b4a22553d4242c49fddb9ba998a99962b5cc6f22cb5a3482bec22522403ce4"
-dependencies = [
- "http 1.2.0",
 ]
 
 [[package]]
@@ -3303,7 +3140,6 @@ dependencies = [
  "prost 0.13.4",
  "safe-regex",
  "serde",
- "serde_derive",
  "serde_json",
  "sha2 0.10.8",
  "subtle-encoding",
@@ -3331,7 +3167,6 @@ dependencies = [
  "num-traits",
  "prost 0.13.4",
  "serde",
- "serde_derive",
  "serde_json",
  "sha2 0.10.8",
  "subtle-encoding",
@@ -3363,7 +3198,6 @@ dependencies = [
  "prost 0.13.4",
  "safe-regex",
  "serde",
- "serde_derive",
  "serde_json",
  "sha2 0.10.8",
  "subtle-encoding",
@@ -3396,7 +3230,6 @@ dependencies = [
  "prost 0.13.4",
  "safe-regex",
  "serde",
- "serde_derive",
  "serde_json",
  "sha2 0.10.8",
  "subtle-encoding",
@@ -3424,7 +3257,6 @@ checksum = "a5d6f619f4e7ccaf76140c907ca994a70f220ee6ad4b60e2dc12403cf4250ace"
 dependencies = [
  "displaydoc",
  "serde",
- "serde_derive",
 ]
 
 [[package]]
@@ -3452,7 +3284,6 @@ dependencies = [
  "prost 0.13.4",
  "safe-regex",
  "serde",
- "serde_derive",
  "serde_json",
  "sha2 0.10.8",
  "subtle-encoding",
@@ -3479,7 +3310,6 @@ dependencies = [
  "num-traits",
  "prost 0.13.4",
  "serde",
- "serde_derive",
  "serde_json",
  "subtle-encoding",
  "tendermint 0.40.3",
@@ -3498,7 +3328,6 @@ dependencies = [
  "num-traits",
  "prost 0.13.4",
  "serde",
- "serde_derive",
  "serde_json",
  "subtle-encoding",
  "tendermint 0.40.3",
@@ -3514,7 +3343,6 @@ checksum = "6684f2e9a5f0fc723e22a185852a22a02d3c6d20d8bf863c37fe5c814be5f7ef"
 dependencies = [
  "displaydoc",
  "serde",
- "serde_derive",
 ]
 
 [[package]]
@@ -3573,7 +3401,6 @@ dependencies = [
  "bitmaps",
  "rand_core 0.6.4",
  "rand_xoshiro",
- "serde",
  "sized-chunks",
  "typenum",
  "version_check",
@@ -3606,40 +3433,6 @@ dependencies = [
  "proc-macro2 1.0.93",
  "quote",
  "syn 1.0.109",
-]
-
-[[package]]
-name = "include-flate"
-version = "0.1.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfdcb449c721557c1cf89bbd3412bf33fa963289e26e9badbd824a960912e148"
-dependencies = [
- "include-flate-codegen-exports",
- "lazy_static",
- "libflate",
-]
-
-[[package]]
-name = "include-flate-codegen"
-version = "0.1.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a7d6e1419fa3129eb0802b4c99603c0d425c79fb5d76191d5a20d0ab0d664e8"
-dependencies = [
- "libflate",
- "proc-macro-hack",
- "proc-macro2 1.0.93",
- "quote",
- "syn 1.0.109",
-]
-
-[[package]]
-name = "include-flate-codegen-exports"
-version = "0.1.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75657043ffe3d8280f1cb8aef0f505532b392ed7758e0baeac22edadcee31a03"
-dependencies = [
- "include-flate-codegen",
- "proc-macro-hack",
 ]
 
 [[package]]
@@ -3834,18 +3627,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "k256"
-version = "0.13.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "956ff9b67e26e1a6a866cb758f12c6f8746208489e3e4a4b5580802f2f0a587b"
-dependencies = [
- "cfg-if",
- "ecdsa",
- "elliptic-curve",
- "sha2 0.10.8",
-]
-
-[[package]]
 name = "keccak"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3934,26 +3715,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06085512b750d640299b79be4bad3d2fa90a9c00b1fd9e1b46364f66f0485c72"
 dependencies = [
  "pkg-config",
-]
-
-[[package]]
-name = "libflate"
-version = "1.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ff4ae71b685bbad2f2f391fe74f6b7659a34871c08b210fdc039e43bee07d18"
-dependencies = [
- "adler32",
- "crc32fast",
- "libflate_lz77",
-]
-
-[[package]]
-name = "libflate_lz77"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a52d3a8bfc85f250440e4424db7d857e241a3aebbbe301f3eb606ab15c39acbf"
-dependencies = [
- "rle-decode-fast",
 ]
 
 [[package]]
@@ -4337,23 +4098,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "multer"
-version = "3.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
-dependencies = [
- "bytes",
- "encoding_rs",
- "futures-util",
- "http 1.2.0",
- "httparse",
- "memchr",
- "mime",
- "spin 0.9.8",
- "version_check",
-]
-
-[[package]]
 name = "multimap"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4464,7 +4208,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
- "libm",
 ]
 
 [[package]]
@@ -5450,40 +5193,18 @@ name = "penumbra-sdk-asset"
 version = "2.1.1"
 dependencies = [
  "anyhow",
- "ark-ff",
- "ark-r1cs-std",
- "ark-relations",
- "ark-serialize",
- "ark-std",
  "base64 0.21.7",
- "bech32",
- "blake2b_simd 1.0.2",
- "bytes",
- "decaf377",
- "decaf377-fmd",
- "decaf377-rdsa",
- "derivative",
- "ethnum",
- "getrandom 0.2.15",
- "hex",
- "ibig",
  "lazy_static",
- "num-bigint 0.4.6",
  "once_cell",
  "pbjson-types",
  "penumbra-sdk-num",
  "penumbra-sdk-proto",
- "poseidon377",
  "proptest",
- "rand 0.8.5",
+ "quartz-crypto",
  "rand_core 0.6.4",
  "regex",
  "serde",
  "serde_json",
- "serde_with",
- "sha2 0.10.8",
- "thiserror 1.0.69",
- "tracing",
 ]
 
 [[package]]
@@ -5503,13 +5224,11 @@ name = "penumbra-sdk-compact-block"
 version = "2.1.1"
 dependencies = [
  "anyhow",
- "ark-ff",
  "async-trait",
  "blake2b_simd 1.0.2",
  "bytes",
  "cnidarium",
  "cnidarium-component",
- "decaf377-rdsa",
  "futures",
  "im",
  "metrics",
@@ -5624,14 +5343,11 @@ name = "penumbra-sdk-fee"
 version = "2.1.1"
 dependencies = [
  "anyhow",
- "ark-ff",
  "async-trait",
  "blake2b_simd 1.0.2",
  "bytes",
  "cnidarium",
  "cnidarium-component",
- "decaf377",
- "decaf377-rdsa",
  "getrandom 0.2.15",
  "im",
  "metrics",
@@ -5650,47 +5366,17 @@ dependencies = [
 name = "penumbra-sdk-keys"
 version = "2.1.1"
 dependencies = [
- "aes",
  "anyhow",
- "ark-ff",
- "ark-r1cs-std",
- "ark-relations",
- "ark-serialize",
- "ark-std",
- "base64 0.21.7",
- "bech32",
- "bip32",
- "blake2b_simd 1.0.2",
- "bytes",
- "chacha20poly1305",
- "decaf377",
- "decaf377-fmd",
- "decaf377-ka",
- "decaf377-rdsa",
- "derivative",
- "ethnum",
- "f4jumble",
- "getrandom 0.2.15",
  "hex",
  "hmac",
- "ibig",
- "num-bigint 0.4.6",
- "num-traits",
  "once_cell",
  "pbkdf2 0.12.2",
- "penumbra-sdk-asset",
  "penumbra-sdk-proto",
- "penumbra-sdk-tct",
- "poseidon377",
- "proptest",
- "rand 0.8.5",
+ "quartz-crypto",
  "rand_core 0.6.4",
- "regex",
  "serde",
  "serde_json",
  "sha2 0.10.8",
- "thiserror 1.0.69",
- "tracing",
 ]
 
 [[package]]
@@ -5771,36 +5457,15 @@ name = "penumbra-sdk-num"
 version = "2.1.1"
 dependencies = [
  "anyhow",
- "ark-ff",
- "ark-groth16",
- "ark-r1cs-std",
- "ark-relations",
- "ark-serialize",
- "ark-snark",
- "ark-std",
- "base64 0.21.7",
- "bech32",
- "blake2b_simd 1.0.2",
- "bytes",
- "decaf377",
- "decaf377-fmd",
- "decaf377-rdsa",
- "derivative",
  "ethnum",
- "hex",
  "ibig",
- "num-bigint 0.4.6",
- "once_cell",
  "penumbra-sdk-proto",
  "proptest",
  "rand 0.8.5",
  "rand_core 0.6.4",
- "regex",
  "serde",
  "serde_json",
- "sha2 0.10.8",
  "thiserror 1.0.69",
- "tracing",
 ]
 
 [[package]]
@@ -5871,10 +5536,6 @@ name = "penumbra-sdk-sct"
 version = "2.1.1"
 dependencies = [
  "anyhow",
- "ark-ff",
- "ark-r1cs-std",
- "ark-relations",
- "ark-serialize",
  "async-trait",
  "bincode",
  "blake2b_simd 1.0.2",
@@ -5882,19 +5543,16 @@ dependencies = [
  "chrono",
  "cnidarium",
  "cnidarium-component",
- "decaf377",
- "decaf377-rdsa",
  "getrandom 0.2.15",
  "hex",
  "im",
  "metrics",
  "once_cell",
  "pbjson-types",
- "penumbra-sdk-keys",
  "penumbra-sdk-proto",
  "penumbra-sdk-tct",
  "penumbra-sdk-txhash",
- "poseidon377",
+ "quartz-crypto",
  "rand 0.8.5",
  "rand_core 0.6.4",
  "serde",
@@ -5908,50 +5566,29 @@ name = "penumbra-sdk-shielded-pool"
 version = "2.1.1"
 dependencies = [
  "anyhow",
- "ark-ff",
- "ark-groth16",
- "ark-r1cs-std",
- "ark-relations",
- "ark-serialize",
- "ark-snark",
  "async-stream",
  "async-trait",
- "base64 0.21.7",
- "blake2b_simd 1.0.2",
- "bytes",
- "chacha20poly1305",
  "cnidarium",
  "cnidarium-component",
- "decaf377",
- "decaf377-fmd",
- "decaf377-ka",
- "decaf377-rdsa",
  "futures",
  "hex",
- "ibc-proto",
- "ibc-types",
  "im",
  "metrics",
- "once_cell",
  "penumbra-sdk-asset",
  "penumbra-sdk-keys",
  "penumbra-sdk-num",
- "penumbra-sdk-proof-params",
  "penumbra-sdk-proto",
  "penumbra-sdk-sct",
  "penumbra-sdk-tct",
  "penumbra-sdk-txhash",
- "poseidon377",
- "proptest",
  "prost 0.13.4",
+ "quartz-crypto",
  "rand 0.8.5",
+ "rand_chacha",
  "rand_core 0.6.4",
- "regex",
  "serde",
- "serde_json",
- "tap",
  "tendermint 0.40.3",
- "thiserror 1.0.69",
+ "tokio",
  "tonic",
  "tracing",
 ]
@@ -5961,12 +5598,6 @@ name = "penumbra-sdk-stake"
 version = "2.1.1"
 dependencies = [
  "anyhow",
- "ark-ff",
- "ark-groth16",
- "ark-r1cs-std",
- "ark-relations",
- "ark-serialize",
- "ark-snark",
  "async-stream",
  "async-trait",
  "base64 0.21.7",
@@ -5974,8 +5605,6 @@ dependencies = [
  "bitvec",
  "cnidarium",
  "cnidarium-component",
- "decaf377",
- "decaf377-rdsa",
  "ed25519-consensus",
  "futures",
  "getrandom 0.2.15",
@@ -5987,13 +5616,13 @@ dependencies = [
  "penumbra-sdk-distributions",
  "penumbra-sdk-keys",
  "penumbra-sdk-num",
- "penumbra-sdk-proof-params",
  "penumbra-sdk-proto",
  "penumbra-sdk-sct",
  "penumbra-sdk-shielded-pool",
  "penumbra-sdk-tct",
  "penumbra-sdk-txhash",
  "proptest",
+ "quartz-crypto",
  "rand_chacha",
  "rand_core 0.6.4",
  "regex",
@@ -6013,75 +5642,12 @@ dependencies = [
 name = "penumbra-sdk-tct"
 version = "2.1.1"
 dependencies = [
- "ark-ed-on-bls12-377",
- "ark-ff",
- "ark-r1cs-std",
- "ark-relations",
- "ark-serialize",
- "async-trait",
- "blake2b_simd 1.0.2",
- "decaf377",
- "derivative",
- "futures",
- "getrandom 0.2.15",
- "hash_hasher",
+ "anyhow",
  "hex",
- "im",
- "once_cell",
- "parking_lot",
  "penumbra-sdk-proto",
- "poseidon377",
- "proptest",
- "proptest-derive",
- "rand 0.8.5",
+ "quartz-crypto",
  "serde",
- "serde_json",
- "static_assertions",
  "thiserror 1.0.69",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-tct-property-test"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "futures",
- "penumbra-sdk-tct",
- "proptest",
- "proptest-derive",
- "tokio",
-]
-
-[[package]]
-name = "penumbra-sdk-tct-visualize"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "axum",
- "axum-extra",
- "axum-server",
- "bytes",
- "clap",
- "decaf377",
- "futures",
- "hex",
- "include-flate",
- "parking_lot",
- "penumbra-sdk-tct",
- "prost 0.13.4",
- "rand 0.8.5",
- "rand_chacha",
- "rand_distr",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "tokio",
- "tokio-stream",
- "tokio-util 0.7.11",
- "tonic",
- "tower-http 0.6.2",
- "tracing-subscriber 0.3.18",
 ]
 
 [[package]]
@@ -6201,10 +5767,9 @@ version = "2.1.1"
 dependencies = [
  "anyhow",
  "blake2b_simd 1.0.2",
- "getrandom 0.2.15",
  "hex",
  "penumbra-sdk-proto",
- "penumbra-sdk-tct",
+ "quartz-crypto",
  "serde",
 ]
 
@@ -6954,16 +6519,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
-name = "rand_distr"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32cb0b9bc82b0a0876c2dd994a7e7a2683d3e7390ca40e6886785ef0c7e3ee31"
-dependencies = [
- "num-traits",
- "rand 0.8.5",
-]
-
-[[package]]
 name = "rand_xorshift"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7205,16 +6760,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rfc6979"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8dd2a808d456c4a54e300a23e9f5a67e122c3024119acbfd73e3bf664491cb2"
-dependencies = [
- "hmac",
- "subtle",
-]
-
-[[package]]
 name = "ring"
 version = "0.17.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7237,12 +6782,6 @@ checksum = "bd124222d17ad93a644ed9d011a40f4fb64aa54275c08cc216524a9ea82fb09f"
 dependencies = [
  "digest 0.10.7",
 ]
-
-[[package]]
-name = "rle-decode-fast"
-version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3582f63211428f83597b51b2ddb88e2a91a9d52d12831f9d08f5e624e8977422"
 
 [[package]]
 name = "rlimit"
@@ -7620,19 +7159,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sec1"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3e97a565f76233a6003f9f5c54be1d9c5bdfa3eccfb189469f11ec4901c47dc"
-dependencies = [
- "base16ct",
- "der 0.7.9",
- "generic-array",
- "subtle",
- "zeroize",
-]
-
-[[package]]
 name = "security-framework"
 version = "2.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7708,7 +7234,6 @@ version = "1.0.138"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d434192e7da787e94a6ea7e9670b26a036d0ca41e0b7efb2676dd32bae872949"
 dependencies = [
- "indexmap 2.7.1",
  "itoa",
  "memchr",
  "ryu",
@@ -7933,10 +7458,6 @@ name = "signature"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
-dependencies = [
- "digest 0.10.7",
- "rand_core 0.6.4",
-]
 
 [[package]]
 name = "signature"
@@ -8661,10 +8182,7 @@ dependencies = [
  "futures-core",
  "futures-io",
  "futures-sink",
- "futures-util",
- "hashbrown 0.14.5",
  "pin-project-lite",
- "slab",
  "tokio",
 ]
 

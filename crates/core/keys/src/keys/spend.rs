@@ -1,48 +1,47 @@
-use bip32::XPrv;
 use std::convert::TryFrom;
 
 use hmac::Hmac;
 use pbkdf2::pbkdf2;
 use penumbra_sdk_proto::{penumbra::core::keys::v1 as pb, DomainType};
+use quartz_crypto::keys::{bech32_decode, bech32_encode, SPEND_KEY_PREFIX};
+use quartz_crypto::Digest;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    bip44::Bip44Path,
     seed_phrase::{SeedPhrase, NUM_PBKDF2_ROUNDS},
-    FullViewingKey, IncomingViewingKey, NullifierKey, OutgoingViewingKey,
+    FullViewingKey,
 };
-use crate::{
-    prf,
-    rdsa::{SigningKey, SpendAuth},
-};
+use crate::Address;
 
-pub const SPENDKEY_LEN_BYTES: usize = 32;
+/// The length of the byte encoding of a spend key: a 32-byte seed followed by
+/// the little-endian account index.
+pub const SPENDKEY_LEN_BYTES: usize = 36;
 
-/// A refinement type for a `[u8; 32]` indicating that it stores the
-/// bytes of a spend key.
-///
-/// TODO(hdevalence): In the future, we should hide the SpendKeyBytes
-/// and force everything to use the proto format / bech32 serialization.
-/// But we can't do this now, because we need it to support existing wallets.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-pub struct SpendKeyBytes(pub [u8; SPENDKEY_LEN_BYTES]);
-
-/// A key representing a single spending authority.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+/// A key representing a single spending authority: the root secret of one
+/// account, from which all of the account's other keys derive.
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(try_from = "pb::SpendKey", into = "pb::SpendKey")]
 pub struct SpendKey {
-    seed: SpendKeyBytes,
-    ask: SigningKey<SpendAuth>,
+    inner: quartz_crypto::SpendKey,
     fvk: FullViewingKey,
 }
 
 impl PartialEq for SpendKey {
     fn eq(&self, other: &Self) -> bool {
-        self.seed == other.seed
+        self.to_bytes() == other.to_bytes()
     }
 }
 
 impl Eq for SpendKey {}
+
+impl std::fmt::Debug for SpendKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        // Never print the secret; identify the key by what it controls.
+        f.debug_struct("SpendKey")
+            .field("fvk", &self.fvk)
+            .finish_non_exhaustive()
+    }
+}
 
 impl DomainType for SpendKey {
     type Proto = pb::SpendKey;
@@ -52,62 +51,52 @@ impl TryFrom<pb::SpendKey> for SpendKey {
     type Error = anyhow::Error;
 
     fn try_from(msg: pb::SpendKey) -> Result<Self, Self::Error> {
-        Ok(SpendKeyBytes::try_from(msg.inner.as_slice())?.into())
+        msg.inner.as_slice().try_into()
     }
 }
 
 impl From<SpendKey> for pb::SpendKey {
     fn from(msg: SpendKey) -> Self {
         Self {
-            inner: msg.to_bytes().0.to_vec(),
+            inner: msg.to_bytes().to_vec(),
         }
     }
 }
 
-impl From<SpendKeyBytes> for SpendKey {
-    fn from(seed: SpendKeyBytes) -> Self {
-        let ask = SigningKey::new_from_field(prf::expand_ff(b"Penumbra_ExpndSd", &seed.0, &[0; 1]));
-        let nk = NullifierKey(prf::expand_ff(b"Penumbra_ExpndSd", &seed.0, &[1; 1]));
-        let fvk = FullViewingKey::from_components(ask.into(), nk);
+impl From<quartz_crypto::SpendKey> for SpendKey {
+    fn from(inner: quartz_crypto::SpendKey) -> Self {
+        let fvk = inner.full_viewing_key().into();
+        Self { inner, fvk }
+    }
+}
 
-        Self { seed, ask, fvk }
+impl TryFrom<&[u8]> for SpendKey {
+    type Error = anyhow::Error;
+
+    fn try_from(slice: &[u8]) -> Result<Self, Self::Error> {
+        Ok(quartz_crypto::SpendKey::from_bytes(slice)?.into())
     }
 }
 
 impl SpendKey {
-    /// Get the [`SpendKeyBytes`] this [`SpendKey`] was derived from.
-    ///
-    /// This is useful for serialization.
-    pub fn to_bytes(&self) -> SpendKeyBytes {
-        self.seed.clone()
+    /// Creates the spend key of account `account` of a 32-byte seed.
+    pub fn new(seed: [u8; 32], account: u32) -> Self {
+        quartz_crypto::SpendKey::new(seed, account).into()
     }
 
-    /// Deterministically generate a [`SpendKey`] from a [`SeedPhrase`].
+    /// Deterministically generate the [`SpendKey`] of account `account` from a [`SeedPhrase`].
     ///
-    /// The choice of KDF (PBKDF2), iteration count, and PRF (HMAC-SHA512) are specified
-    /// in [`BIP39`]. The salt is specified in BIP39 as the string "mnemonic" plus an optional
-    /// passphrase, which we set to an index. This allows us to derive multiple spend
-    /// authorities from a single seed phrase.
+    /// The choice of KDF (PBKDF2), iteration count, PRF (HMAC-SHA512) and salt (the
+    /// string "mnemonic", i.e. no passphrase) are specified in [`BIP39`]. The seed is the
+    /// first 32 bytes of the BIP39 seed; the account index is mixed in when the
+    /// account's keys are derived from the seed, so the accounts of one seed
+    /// phrase are independent spend authorities.
     ///
     /// [`BIP39`]: https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
-    pub fn from_seed_phrase_bip39(seed_phrase: SeedPhrase, index: u64) -> Self {
-        let password = format!("{seed_phrase}");
-        let salt = format!("mnemonic{index}");
-        let mut spend_seed_bytes = [0u8; 32];
-        pbkdf2::<Hmac<sha2::Sha512>>(
-            password.as_bytes(),
-            salt.as_bytes(),
-            NUM_PBKDF2_ROUNDS,
-            &mut spend_seed_bytes,
-        )
-        .expect("seed phrase hash always succeeds");
-        SpendKeyBytes(spend_seed_bytes).into()
-    }
-
-    pub fn from_seed_phrase_bip44(seed_phrase: SeedPhrase, path: &Bip44Path) -> Self {
+    pub fn from_seed_phrase(seed_phrase: SeedPhrase, account: u32) -> Self {
         let password = format!("{seed_phrase}");
         let salt = "mnemonic";
-        let mut seed_bytes = [0u8; 64];
+        let mut seed_bytes = [0u8; 32];
         pbkdf2::<Hmac<sha2::Sha512>>(
             password.as_bytes(),
             salt.as_bytes(),
@@ -115,71 +104,44 @@ impl SpendKey {
             &mut seed_bytes,
         )
         .expect("seed phrase hash always succeeds");
-
-        // Now we derive the child keys from the BIP44 path. There are up five levels
-        // in the BIP44 path: purpose, coin type, account, change, and address index.
-        let child_key = XPrv::derive_from_path(
-            &seed_bytes[..],
-            &path.path().parse().expect("valid BIP44 path"),
-        )
-        .expect("can derive child key");
-        let child_key_bytes = child_key.to_bytes();
-
-        SpendKeyBytes(child_key_bytes).into()
+        Self::new(seed_bytes, account)
     }
 
-    // XXX how many of these do we need? leave them for now
-    // but don't document until design is more settled
+    /// The byte encoding of this key.
+    ///
+    /// This is useful for serialization.
+    pub fn to_bytes(&self) -> [u8; SPENDKEY_LEN_BYTES] {
+        self.inner.to_bytes()
+    }
 
-    pub fn spend_auth_key(&self) -> &SigningKey<SpendAuth> {
-        &self.ask
+    /// The underlying [`quartz_crypto::SpendKey`].
+    pub fn inner(&self) -> &quartz_crypto::SpendKey {
+        &self.inner
+    }
+
+    /// The spend secret, knowledge of which is proven inside every transfer.
+    pub fn ask(&self) -> Digest {
+        self.inner.ask()
+    }
+
+    /// The nullifier key, used to derive the nullifiers of this account's notes.
+    pub fn nk(&self) -> Digest {
+        self.fvk.nk()
     }
 
     pub fn full_viewing_key(&self) -> &FullViewingKey {
         &self.fvk
     }
 
-    pub fn nullifier_key(&self) -> &NullifierKey {
-        self.fvk.nullifier_key()
-    }
-
-    pub fn outgoing_viewing_key(&self) -> &OutgoingViewingKey {
-        self.fvk.outgoing()
-    }
-
-    pub fn incoming_viewing_key(&self) -> &IncomingViewingKey {
-        self.fvk.incoming()
-    }
-}
-
-impl From<[u8; SPENDKEY_LEN_BYTES]> for SpendKeyBytes {
-    fn from(bytes: [u8; SPENDKEY_LEN_BYTES]) -> Self {
-        Self(bytes)
-    }
-}
-
-impl TryFrom<&[u8]> for SpendKeyBytes {
-    type Error = anyhow::Error;
-    fn try_from(slice: &[u8]) -> Result<Self, Self::Error> {
-        if slice.len() != SPENDKEY_LEN_BYTES {
-            anyhow::bail!("spendseed must be 32 bytes, got {:?}", slice.len());
-        }
-
-        let mut bytes = [0u8; SPENDKEY_LEN_BYTES];
-        bytes.copy_from_slice(&slice[0..32]);
-        Ok(SpendKeyBytes(bytes))
+    /// The address of the account this key controls.
+    pub fn address(&self) -> Address {
+        self.fvk.address()
     }
 }
 
 impl std::fmt::Display for SpendKey {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        use penumbra_sdk_proto::serializers::bech32str;
-        let proto = pb::SpendKey::from(self.clone());
-        f.write_str(&bech32str::encode(
-            &proto.inner,
-            bech32str::spend_key::BECH32_PREFIX,
-            bech32str::Bech32m,
-        ))
+        f.write_str(&bech32_encode(SPEND_KEY_PREFIX, &self.to_bytes()))
     }
 }
 
@@ -187,11 +149,7 @@ impl std::str::FromStr for SpendKey {
     type Err = anyhow::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        use penumbra_sdk_proto::serializers::bech32str;
-        pb::SpendKey {
-            inner: bech32str::decode(s, bech32str::spend_key::BECH32_PREFIX, bech32str::Bech32m)?,
-        }
-        .try_into()
+        bech32_decode(SPEND_KEY_PREFIX, s)?.as_slice().try_into()
     }
 }
 
@@ -200,20 +158,95 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
+    use crate::test_keys;
+
+    fn phrase() -> SeedPhrase {
+        SeedPhrase::from_str(test_keys::SEED_PHRASE).expect("valid seed phrase")
+    }
 
     #[test]
-    fn bip44_test_ledger() {
-        // Test account
-        let seed = SeedPhrase::from_str("comfort ten front cycle churn burger oak absent rice ice urge result art couple benefit cabbage frequent obscure hurry trick segment cool job debate").unwrap();
+    fn seed_is_prefix_of_bip39_seed() {
+        // Test vector from https://github.com/trezor/python-mnemonic/blob/master/vectors.json,
+        // recomputed without the "TREZOR" passphrase.
+        let phrase = SeedPhrase::from_str(
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        )
+        .expect("valid seed phrase");
+        let spend_key = SpendKey::from_seed_phrase(phrase, 7);
+        let bytes = spend_key.to_bytes();
+        assert_eq!(
+            hex::encode(&bytes[..32]),
+            "5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc1"
+        );
+        assert_eq!(bytes[32..], 7u32.to_le_bytes());
+    }
 
-        let expected_bytes =
-            hex::decode("1b8113fad04f5db00e6acf541949950f85eca3e02e70254838b750b42a2caa51")
-                .expect("valid");
-        let expected_spendkey = SpendKeyBytes(expected_bytes.try_into().expect("fits in 32 bytes"));
+    #[test]
+    fn derivation_is_deterministic() {
+        let a = SpendKey::from_seed_phrase(phrase(), 0);
+        let b = SpendKey::from_seed_phrase(phrase(), 0);
+        assert_eq!(a, b);
+        assert_eq!(a, *test_keys::SPEND_KEY);
+        assert_eq!(a.full_viewing_key(), b.full_viewing_key());
+        assert_eq!(a.address(), b.address());
+        assert_eq!(a.address(), *test_keys::ADDRESS_0);
+        assert_eq!(a.full_viewing_key().wallet_id(), *test_keys::WALLET_ID);
+    }
 
-        let derivation_path = Bip44Path::new(0);
-        let software_spendkey = SpendKey::from_seed_phrase_bip44(seed, &derivation_path);
+    #[test]
+    fn accounts_are_independent() {
+        let account_0 = SpendKey::from_seed_phrase(phrase(), 0);
+        let account_1 = SpendKey::from_seed_phrase(phrase(), 1);
+        assert_ne!(account_0, account_1);
+        assert_eq!(account_1.address(), *test_keys::ADDRESS_1);
 
-        assert_eq!(software_spendkey.to_bytes(), expected_spendkey);
+        let (fvk_0, fvk_1) = (account_0.full_viewing_key(), account_1.full_viewing_key());
+        assert_ne!(account_0.ask(), account_1.ask());
+        assert_ne!(fvk_0.ak(), fvk_1.ak());
+        assert_ne!(fvk_0.nk(), fvk_1.nk());
+        assert_ne!(fvk_0.ovk(), fvk_1.ovk());
+        assert_ne!(fvk_0.incoming().dk, fvk_1.incoming().dk);
+        assert_ne!(fvk_0.wallet_id(), fvk_1.wallet_id());
+        assert_ne!(account_0.address(), account_1.address());
+        assert_ne!(account_0.address().owner(), account_1.address().owner());
+
+        // A different phrase gives different keys for the same account.
+        let other = SpendKey::from_seed_phrase(SeedPhrase::from_randomness(&[1u8; 32]), 0);
+        assert_ne!(other, account_0);
+        assert_ne!(other.address(), account_0.address());
+    }
+
+    #[test]
+    fn encodings_round_trip() {
+        let spend_key = SpendKey::from_seed_phrase(phrase(), 3);
+
+        let bech32m = spend_key.to_string();
+        assert!(bech32m.starts_with("quartzspendkey1"));
+        assert_eq!(SpendKey::from_str(&bech32m).expect("valid key"), spend_key);
+
+        let proto = pb::SpendKey::from(spend_key.clone());
+        assert_eq!(proto.inner.len(), SPENDKEY_LEN_BYTES);
+        let decoded = SpendKey::decode(spend_key.encode_to_vec().as_ref()).expect("valid key");
+        assert_eq!(decoded, spend_key);
+        assert_eq!(decoded.address(), spend_key.address());
+
+        let json = serde_json::to_string(&spend_key).expect("can serialize");
+        let from_json: SpendKey = serde_json::from_str(&json).expect("can deserialize");
+        assert_eq!(from_json, spend_key);
+    }
+
+    #[test]
+    fn rejects_invalid_encodings() {
+        assert!(SpendKey::try_from(&[0u8; 32][..]).is_err());
+        assert!(SpendKey::try_from(pb::SpendKey { inner: vec![0; 37] }).is_err());
+        assert!(SpendKey::from_str(&test_keys::ADDRESS_0.to_string()).is_err());
+    }
+
+    #[test]
+    fn debug_does_not_leak_the_seed() {
+        let spend_key = SpendKey::new([0xab; 32], 0);
+        let debug = format!("{spend_key:?}");
+        assert!(!debug.contains("abab"));
+        assert!(!debug.contains("171, 171"));
     }
 }

@@ -395,13 +395,11 @@ impl TryFrom<CurrentValidatorRateResponse> for RateData {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use decaf377_rdsa as rdsa;
     use rand_core::OsRng;
 
     #[test]
     fn slash_rate_by_penalty() {
-        let vk = rdsa::VerificationKey::from(rdsa::SigningKey::new(OsRng));
-        let ik = IdentityKey(vk.into());
+        let ik = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
 
         let rate_data = RateData {
             identity_key: ik,

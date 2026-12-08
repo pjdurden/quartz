@@ -7,7 +7,6 @@ mod changes;
 mod current_consensus_keys;
 mod delegation_token;
 pub mod event;
-mod governance_key;
 mod identity_key;
 mod penalty;
 mod unbonding_token;
@@ -34,12 +33,9 @@ pub static BPS_SQUARED_SCALING_FACTOR: once_cell::sync::Lazy<penumbra_sdk_num::f
 
 pub use self::delegate::Delegate;
 pub use self::undelegate::Undelegate;
-pub use self::undelegate_claim::{
-    UndelegateClaim, UndelegateClaimBody, UndelegateClaimPlan, UndelegateClaimProof,
-};
+pub use self::undelegate_claim::{UndelegateClaim, UndelegateClaimBody};
 
 pub use self::delegation_token::DelegationToken;
-pub use self::governance_key::GovernanceKey;
 pub use self::identity_key::IdentityKey;
 pub use self::identity_key::IDENTITY_KEY_LEN_BYTES;
 pub use self::penalty::Penalty;

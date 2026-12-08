@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use x_wing::kem::{Decapsulator, KeyExport};
 use zeroize::Zeroize;
 
+pub use x_wing::DecapsulationKey;
+
 use crate::field::{shake, shake_digest, Digest};
 use crate::hash::{hash, tag};
 

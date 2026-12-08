@@ -153,7 +153,6 @@ pub(super) mod internal {
 
 #[cfg(test)]
 mod tests {
-    use decaf377_rdsa as rdsa;
     use std::collections::BTreeSet;
     use tests::penalty;
 
@@ -164,8 +163,7 @@ mod tests {
 
     #[test]
     fn penalty_in_epoch_padding() {
-        let vk = rdsa::VerificationKey::from(rdsa::SigningKey::new(OsRng));
-        let ik = IdentityKey(vk.into());
+        let ik = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
 
         assert_eq!(
             penalty::for_id_in_epoch(&ik, 791),
@@ -176,8 +174,7 @@ mod tests {
 
     #[test]
     fn penalty_in_epoch_sorting() {
-        let vk = rdsa::VerificationKey::from(rdsa::SigningKey::new(OsRng));
-        let ik = IdentityKey(vk.into());
+        let ik = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
 
         let k791 = penalty::for_id_in_epoch(&ik, 791);
         let k792 = penalty::for_id_in_epoch(&ik, 792);

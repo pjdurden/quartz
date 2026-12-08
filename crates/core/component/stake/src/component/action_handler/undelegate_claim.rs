@@ -1,34 +1,19 @@
 use anyhow::{ensure, Result};
 use async_trait::async_trait;
 use cnidarium::StateWrite;
-use penumbra_sdk_proof_params::CONVERT_PROOF_VERIFICATION_KEY;
 use penumbra_sdk_sct::component::clock::EpochRead;
 
 use crate::component::validator_handler::ValidatorDataRead;
 use crate::component::SlashingData;
-use crate::undelegate_claim::UndelegateClaimProofPublic;
 use crate::UndelegateClaim;
-use crate::{component::action_handler::ActionHandler, UnbondingToken};
+use crate::component::action_handler::ActionHandler;
 
 #[async_trait]
 impl ActionHandler for UndelegateClaim {
     type CheckStatelessContext = ();
     async fn check_stateless(&self, _context: ()) -> Result<()> {
-        let unbonding_id = UnbondingToken::new(
-            self.body.validator_identity,
-            self.body.unbonding_start_height,
-        )
-        .id();
-
-        self.proof.verify(
-            &CONVERT_PROOF_VERIFICATION_KEY,
-            UndelegateClaimProofPublic {
-                balance_commitment: self.body.balance_commitment,
-                unbonding_id,
-                penalty: self.body.penalty,
-            },
-        )?;
-
+        // The claim is public; everything about it is checked against the
+        // chain state when it executes.
         Ok(())
     }
 

@@ -123,7 +123,6 @@ impl std::hash::Hash for DelegationToken {
 
 #[cfg(test)]
 mod tests {
-    use decaf377_rdsa::{SigningKey, SpendAuth, VerificationKey};
 
     use super::*;
 
@@ -131,8 +130,7 @@ mod tests {
     fn delegation_token_denomination_round_trip() {
         use rand_core::OsRng;
 
-        let vk = VerificationKey::from(SigningKey::<SpendAuth>::new(OsRng));
-        let ik = IdentityKey(vk.into());
+        let ik = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
 
         let token = DelegationToken::new(ik);
 

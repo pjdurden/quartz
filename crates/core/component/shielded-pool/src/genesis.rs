@@ -49,45 +49,16 @@ impl TryFrom<pb::GenesisContent> for Content {
 
 impl Default for Content {
     fn default() -> Self {
+        let allocation = |amount: u128, denom: &str, address: &penumbra_sdk_keys::Address| Allocation {
+            raw_amount: amount.into(),
+            raw_denom: denom.to_string(),
+            address: address.clone(),
+        };
         Self {
             shielded_pool_params: ShieldedPoolParameters::default(),
             allocations: vec![
-                Allocation {
-                    raw_amount: 1000u128.into(),
-                    raw_denom: "penumbra"
-                        .parse()
-                        .expect("hardcoded \"penumbra\" denom should be parseable"),
-                    address: penumbra_sdk_keys::test_keys::ADDRESS_0_STR
-                        .parse()
-                        .expect("hardcoded test address should be valid"),
-                },
-                Allocation {
-                    raw_amount: 100u128.into(),
-                    raw_denom: "test_usd"
-                        .parse()
-                        .expect("hardcoded \"test_usd\" denom should be parseable"),
-                    address: penumbra_sdk_keys::test_keys::ADDRESS_0_STR
-                        .parse()
-                        .expect("hardcoded test address should be valid"),
-                },
-                Allocation {
-                    raw_amount: 100u128.into(),
-                    raw_denom: "gm"
-                        .parse()
-                        .expect("hardcoded \"gm\" denom should be parseable"),
-                    address: penumbra_sdk_keys::test_keys::ADDRESS_1_STR
-                        .parse()
-                        .expect("hardcoded test address should be valid"),
-                },
-                Allocation {
-                    raw_amount: 100u128.into(),
-                    raw_denom: "gn"
-                        .parse()
-                        .expect("hardcoded \"gn\" denom should be parseable"),
-                    address: penumbra_sdk_keys::test_keys::ADDRESS_1_STR
-                        .parse()
-                        .expect("hardcoded test address should be valid"),
-                },
+                allocation(1000, "penumbra", &penumbra_sdk_keys::test_keys::ADDRESS_0),
+                allocation(100, "penumbra", &penumbra_sdk_keys::test_keys::ADDRESS_1),
             ],
         }
     }

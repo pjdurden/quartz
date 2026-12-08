@@ -1,23 +1,31 @@
-use ark_r1cs_std::prelude::*;
-use ark_relations::r1cs::SynthesisError;
-use decaf377::{r1cs::FqVar, Fq};
-use penumbra_sdk_tct as tct;
-use penumbra_sdk_tct::{r1cs::StateCommitmentVar, StateCommitment};
-use poseidon377::hash_3;
-
-use once_cell::sync::Lazy;
-use penumbra_sdk_keys::keys::{NullifierKey, NullifierKeyVar};
 use penumbra_sdk_proto::{core::component::sct::v1 as pb, DomainType};
+use penumbra_sdk_tct::{Position, StateCommitment};
+use quartz_crypto::Digest;
 use serde::{Deserialize, Serialize};
 
+/// The public tag that marks a note as spent.
 #[derive(PartialEq, Eq, Clone, Copy, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "pb::Nullifier", into = "pb::Nullifier")]
-pub struct Nullifier(pub Fq);
+pub struct Nullifier(pub Digest);
 
 impl Nullifier {
     pub fn parse_hex(str: &str) -> anyhow::Result<Nullifier> {
         let bytes = hex::decode(str)?;
         Nullifier::try_from(&bytes[..])
+    }
+
+    pub fn to_bytes(&self) -> [u8; 32] {
+        self.0.to_bytes()
+    }
+
+    /// Derives the nullifier of the note with the given commitment at the
+    /// given position, under the nullifier key `nk`.
+    pub fn derive(nk: Digest, pos: Position, state_commitment: &StateCommitment) -> Nullifier {
+        Nullifier(quartz_crypto::note::nullifier(
+            nk,
+            state_commitment.0,
+            pos.into(),
+        ))
     }
 }
 
@@ -28,7 +36,7 @@ impl DomainType for Nullifier {
 impl From<Nullifier> for pb::Nullifier {
     fn from(n: Nullifier) -> Self {
         pb::Nullifier {
-            inner: n.0.to_bytes().to_vec(),
+            inner: n.to_bytes().to_vec(),
         }
     }
 }
@@ -39,11 +47,6 @@ impl TryFrom<pb::Nullifier> for Nullifier {
         n.inner.as_slice().try_into()
     }
 }
-
-/// The domain separator used to derive nullifiers.
-pub static NULLIFIER_DOMAIN_SEP: Lazy<Fq> = Lazy::new(|| {
-    Fq::from_le_bytes_mod_order(blake2b_simd::blake2b(b"penumbra.nullifier").as_bytes())
-});
 
 impl std::fmt::Display for Nullifier {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -59,28 +62,15 @@ impl std::fmt::Debug for Nullifier {
     }
 }
 
-impl Nullifier {
-    pub fn to_bytes(&self) -> [u8; 32] {
-        self.0.to_bytes()
-    }
-
-    /// Derive the [`Nullifier`] for a positioned note or swap given its [`merkle::Position`]
-    /// and [`Commitment`].
-    pub fn derive(
-        nk: &NullifierKey,
-        pos: penumbra_sdk_tct::Position,
-        state_commitment: &StateCommitment,
-    ) -> Nullifier {
-        Nullifier(hash_3(
-            &NULLIFIER_DOMAIN_SEP,
-            (nk.0, state_commitment.0, (u64::from(pos)).into()),
-        ))
+impl From<Nullifier> for [u8; 32] {
+    fn from(nullifier: Nullifier) -> [u8; 32] {
+        nullifier.to_bytes()
     }
 }
 
-impl From<Nullifier> for [u8; 32] {
-    fn from(nullifier: Nullifier) -> [u8; 32] {
-        nullifier.0.to_bytes()
+impl From<Digest> for Nullifier {
+    fn from(digest: Digest) -> Self {
+        Nullifier(digest)
     }
 }
 
@@ -88,9 +78,7 @@ impl TryFrom<&[u8]> for Nullifier {
     type Error = anyhow::Error;
 
     fn try_from(slice: &[u8]) -> Result<Nullifier, Self::Error> {
-        let bytes: [u8; 32] = slice[..].try_into()?;
-        let inner = Fq::from_bytes_checked(&bytes).expect("convert from bytes");
-        Ok(Nullifier(inner))
+        Ok(Nullifier(Digest::from_bytes(slice)?))
     }
 }
 
@@ -99,68 +87,5 @@ impl TryFrom<Vec<u8>> for Nullifier {
 
     fn try_from(vec: Vec<u8>) -> Result<Nullifier, Self::Error> {
         Self::try_from(&vec[..])
-    }
-}
-
-pub struct NullifierVar {
-    pub inner: FqVar,
-}
-
-impl AllocVar<Nullifier, Fq> for NullifierVar {
-    fn new_variable<T: std::borrow::Borrow<Nullifier>>(
-        cs: impl Into<ark_relations::r1cs::Namespace<Fq>>,
-        f: impl FnOnce() -> Result<T, SynthesisError>,
-        mode: ark_r1cs_std::prelude::AllocationMode,
-    ) -> Result<Self, SynthesisError> {
-        let ns = cs.into();
-        let cs = ns.cs();
-        let inner: Nullifier = *f()?.borrow();
-        match mode {
-            AllocationMode::Constant => unimplemented!(),
-            AllocationMode::Input => Ok(Self {
-                inner: FqVar::new_input(cs, || Ok(inner.0))?,
-            }),
-            AllocationMode::Witness => unimplemented!(),
-        }
-    }
-}
-
-impl R1CSVar<Fq> for NullifierVar {
-    type Value = Nullifier;
-
-    fn cs(&self) -> ark_relations::r1cs::ConstraintSystemRef<Fq> {
-        self.inner.cs()
-    }
-
-    fn value(&self) -> Result<Self::Value, SynthesisError> {
-        Ok(Nullifier(self.inner.value()?))
-    }
-}
-
-impl EqGadget<Fq> for NullifierVar {
-    fn is_eq(&self, other: &Self) -> Result<Boolean<Fq>, SynthesisError> {
-        self.inner.is_eq(&other.inner)
-    }
-}
-
-impl NullifierVar {
-    pub fn derive(
-        nk: &NullifierKeyVar,
-        position: &tct::r1cs::PositionVar,
-        state_commitment: &StateCommitmentVar,
-    ) -> Result<NullifierVar, SynthesisError> {
-        let cs = state_commitment.inner.cs();
-        let domain_sep = FqVar::new_constant(cs.clone(), *NULLIFIER_DOMAIN_SEP)?;
-        let nullifier = poseidon377::r1cs::hash_3(
-            cs,
-            &domain_sep,
-            (
-                nk.inner.clone(),
-                state_commitment.inner.clone(),
-                position.position.clone(),
-            ),
-        )?;
-
-        Ok(NullifierVar { inner: nullifier })
     }
 }

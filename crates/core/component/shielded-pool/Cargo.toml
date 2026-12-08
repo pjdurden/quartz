@@ -14,71 +14,39 @@ component = [
     "penumbra-sdk-proto/cnidarium",
     "penumbra-sdk-sct/component",
     "tonic",
-    "ibc-proto/server",
-    "ibc-proto/transport",
+    "tokio",
 ]
-# proving-keys = ["penumbra-sdk-proof-params/proving-keys"]
 default = ["std", "component"]
-std = ["ark-ff/std"]
-parallel = [
-    "penumbra-sdk-tct/parallel",
-    "ark-ff/parallel",
-    "poseidon377/parallel",
-    "decaf377-rdsa/parallel",
-    "ark-groth16/parallel",
-    "ark-r1cs-std/parallel",
-    "decaf377/parallel",
-    "tonic",
-]
+std = []
+parallel = []
 docsrs = []
 
 [dependencies]
 anyhow = {workspace = true}
-ark-ff = {workspace = true, default-features = false}
-ark-groth16 = {workspace = true, default-features = false}
-ark-r1cs-std = {workspace = true, default-features = false}
-ark-relations = {workspace = true}
-ark-serialize = {workspace = true}
-ark-snark = {workspace = true}
 async-stream = {workspace = true}
 async-trait = {workspace = true}
-base64 = {workspace = true}
-blake2b_simd = {workspace = true}
-bytes = {workspace = true}
-chacha20poly1305 = {workspace = true}
 cnidarium = {workspace = true, optional = true, default-features = true}
 cnidarium-component = {workspace = true, optional = true, default-features = true}
-decaf377 = {workspace = true, features = ["r1cs"], default-features = true}
-decaf377-fmd = {workspace = true}
-decaf377-ka = {workspace = true}
-decaf377-rdsa = {workspace = true}
 futures = {workspace = true}
 hex = {workspace = true}
-ibc-proto = {workspace = true, default-features = false}
-ibc-types = {workspace = true, features = ["with_serde"], default-features = false}
 im = {workspace = true}
 metrics = {workspace = true}
-once_cell = {workspace = true}
 penumbra-sdk-asset = {workspace = true, default-features = false}
 penumbra-sdk-keys = {workspace = true, default-features = false}
 penumbra-sdk-num = {workspace = true, default-features = false}
-penumbra-sdk-proof-params = {workspace = true, default-features = false}
 penumbra-sdk-proto = {workspace = true, default-features = false}
 penumbra-sdk-sct = {workspace = true, default-features = false}
 penumbra-sdk-tct = {workspace = true, default-features = true}
+quartz-crypto = {workspace = true}
+rand_chacha = {workspace = true}
+tokio = {workspace = true, optional = true, features = ["rt"]}
 penumbra-sdk-txhash = {workspace = true, default-features = false}
-poseidon377 = {workspace = true, features = ["r1cs"]}
 prost = {workspace = true}
 rand = {workspace = true}
 rand_core = {workspace = true, features = ["getrandom"]}
-regex = {workspace = true}
 serde = {workspace = true, features = ["derive"]}
-serde_json = {workspace = true}
-tap = {workspace = true}
 tendermint = {workspace = true}
-thiserror = {workspace = true}
 tonic = {workspace = true, optional = true}
 tracing = {workspace = true}
 
 [dev-dependencies]
-proptest = {workspace = true}

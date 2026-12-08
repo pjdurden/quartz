@@ -7,7 +7,6 @@ use penumbra_sdk_proto::{
     penumbra::core::component::compact_block::v1 as pb, DomainType,
 };
 use penumbra_sdk_sct::Nullifier;
-use penumbra_sdk_shielded_pool::fmd;
 use penumbra_sdk_tct::builder::{block, epoch};
 use serde::{Deserialize, Serialize};
 
@@ -27,8 +26,6 @@ pub struct CompactBlock {
     pub block_root: block::Root,
     /// The epoch root of this epoch, if this block ends an epoch (`None` otherwise).
     pub epoch_root: Option<epoch::Root>,
-    /// Latest FMD parameters. `None` if unchanged.
-    pub fmd_parameters: Option<fmd::Parameters>,
     /// Set if the app parameters have been updated. Notifies the client that it should re-sync from the fullnode RPC.
     pub app_parameters_updated: bool,
     /// Updated gas prices for the native token, if they have changed.
@@ -49,9 +46,8 @@ impl Default for CompactBlock {
             height: 0,
             state_payloads: Vec::new(),
             nullifiers: Vec::new(),
-            block_root: block::Finalized::default().root(),
+            block_root: block::Root::empty_block(),
             epoch_root: None,
-            fmd_parameters: None,
             app_parameters_updated: false,
             gas_prices: None,
             alt_gas_prices: Vec::new(),
@@ -65,7 +61,6 @@ impl CompactBlock {
     pub fn requires_scanning(&self) -> bool {
         !self.state_payloads.is_empty() // need to scan notes
             || !self.nullifiers.is_empty() // need to collect nullifiers
-            || self.fmd_parameters.is_some() // need to save latest FMD parameters
             || self.app_parameters_updated // need to save latest app parameters
             || self.gas_prices.is_some() // need to save latest gas prices
             || !self.alt_gas_prices.is_empty() // need to save latest alt gas prices
@@ -83,13 +78,13 @@ impl From<CompactBlock> for pb::CompactBlock {
             state_payloads: cb.state_payloads.into_iter().map(Into::into).collect(),
             nullifiers: cb.nullifiers.into_iter().map(Into::into).collect(),
             // We don't serialize block roots if they are the empty block, because we don't need to
-            block_root: if cb.block_root.is_empty_finalized() {
+            block_root: if cb.block_root.is_empty_block() {
                 None
             } else {
                 Some(cb.block_root.into())
             },
             epoch_root: cb.epoch_root.map(Into::into),
-            fmd_parameters: cb.fmd_parameters.map(Into::into),
+            fmd_parameters: None,
             proposal_started: false,
             swap_outputs: Vec::new(),
             app_parameters_updated: cb.app_parameters_updated,
@@ -121,9 +116,8 @@ impl TryFrom<pb::CompactBlock> for CompactBlock {
                 .map(TryInto::try_into)
                 .transpose()?
                 // If the block root wasn't present, that means it's the default finalized block root
-                .unwrap_or_else(|| block::Finalized::default().root()),
+                .unwrap_or_else(block::Root::empty_block),
             epoch_root: value.epoch_root.map(TryInto::try_into).transpose()?,
-            fmd_parameters: value.fmd_parameters.map(TryInto::try_into).transpose()?,
             app_parameters_updated: value.app_parameters_updated,
             gas_prices: value.gas_prices.map(TryInto::try_into).transpose()?,
             alt_gas_prices: value
