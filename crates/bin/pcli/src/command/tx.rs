@@ -1,581 +1,283 @@
-use std::{
-    fs::{self, File},
-    path::PathBuf,
-};
-
-use anyhow::{Context, Result};
-use clap::Parser;
-use decaf377::{Fq, Fr};
+use anyhow::Context as _;
+use penumbra_sdk_asset::{Value, STAKING_TOKEN_ASSET_ID, STAKING_TOKEN_DENOM};
+use penumbra_sdk_keys::Address;
+use penumbra_sdk_stake::{validator::BondingState, DelegationToken, IdentityKey, UnbondingToken};
 use rand_core::OsRng;
 
-use penumbra_sdk_asset::{Value, STAKING_TOKEN_ASSET_ID};
-use penumbra_sdk_fee::FeeTier;
-use penumbra_sdk_keys::{keys::AddressIndex, Address};
-use penumbra_sdk_proto::core::app::v1::{
-    query_service_client::QueryServiceClient as AppQueryServiceClient, AppParametersRequest,
-};
-use penumbra_sdk_proto::{
-    core::component::{
-        sct::v1::{
-            query_service_client::QueryServiceClient as SctQueryServiceClient, EpochByHeightRequest,
-        },
-        stake::v1::{
-            query_service_client::QueryServiceClient as StakeQueryServiceClient,
-            ValidatorPenaltyRequest, ValidatorStatusRequest,
-        },
-    },
-    view::v1::GasPricesRequest,
-};
-use penumbra_sdk_stake::{
-    rate::RateData,
-    validator::{self},
-};
-use penumbra_sdk_stake::{
-    DelegationToken, IdentityKey, Penalty, UnbondingToken, UndelegateClaimPlan,
-};
-use penumbra_sdk_transaction::Transaction;
-use penumbra_sdk_view::{SpendableNoteRecord, ViewClient};
-use penumbra_sdk_wallet::plan::{self, Planner};
-
-use crate::App;
-
-#[derive(Debug, Parser)]
-pub struct TxCmdWithOptions {
-    /// If present, a file to save the transaction to instead of broadcasting it
-    #[clap(long)]
-    pub offline: Option<PathBuf>,
-    #[clap(subcommand)]
-    pub cmd: TxCmd,
-}
-
-impl TxCmdWithOptions {
-    /// Determine if this command requires a network sync before it executes.
-    pub fn offline(&self) -> bool {
-        self.cmd.offline()
-    }
-
-    pub async fn exec(&self, app: &mut App) -> Result<()> {
-        app.save_transaction_here_instead = self.offline.clone();
-        self.cmd.exec(app).await
-    }
-}
+use crate::app::App;
+use crate::format::{format_value, is_bare_number, parse_value};
 
 #[derive(Debug, clap::Subcommand)]
 pub enum TxCmd {
-    /// Send funds to a Penumbra address.
-    #[clap(display_order = 100)]
+    /// Pay someone.
     Send {
-        /// The destination address to send funds to.
-        #[clap(long, display_order = 100)]
-        to: String,
-        /// The amounts to send, written as typed values 1.87penumbra, 12cubes, etc.
-        values: Vec<String>,
-        /// Only spend funds originally received by the given account.
-        #[clap(long, default_value = "0", display_order = 300)]
-        source: u32,
-        /// Optional. Set the transaction's memo field to the provided text.
+        /// How much to send. A bare number means whole staking tokens (`1.5`);
+        /// other assets are written with their denomination.
+        amount: String,
+        /// The recipient's address.
+        #[clap(long, required_unless_present = "to-file", conflicts_with = "to-file")]
+        to: Option<String>,
+        /// A file containing the recipient's address (addresses are long).
+        #[clap(long)]
+        to_file: Option<std::path::PathBuf>,
+        /// A short message only the recipient can read.
         #[clap(long)]
         memo: Option<String>,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
     },
-    /// Deposit stake into a validator's delegation pool.
-    #[clap(display_order = 200)]
-    Delegate {
-        /// The identity key of the validator to delegate to.
-        #[clap(long, display_order = 100)]
-        to: String,
-        /// The amount of stake to delegate.
-        amount: String,
-        /// Only spend funds originally received by the given account.
-        #[clap(long, default_value = "0", display_order = 300)]
-        source: u32,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
-    },
-    /// Delegate to many validators in a single transaction.
-    #[clap(display_order = 200)]
-    DelegateMany {
-        /// A path to a CSV file of (validator identity, UM amount) pairs.
-        ///
-        /// The amount is in UM, not upenumbra.
-        #[clap(long, display_order = 100)]
-        csv_path: String,
-        /// Only spend funds originally received by the given account.
-        #[clap(long, default_value = "0", display_order = 300)]
-        source: u32,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
-    },
-    /// Withdraw stake from a validator's delegation pool.
-    #[clap(display_order = 200)]
-    Undelegate {
-        /// The amounts of delegation tokens to undelegate.
-        #[clap(required = true)]
-        amounts: Vec<String>,
-        /// Only spend funds originally received by the given account.
-        #[clap(long, default_value = "0", display_order = 300)]
-        source: u32,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
-    },
-    /// Claim any undelegations that have finished unbonding.
-    #[clap(display_order = 200)]
-    UndelegateClaim {
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
-    },
-    /// Consolidate many small notes into a few larger notes.
+    /// Merge the wallet's small notes into fewer, larger ones.
     ///
-    /// Since Penumbra transactions reveal their arity (how many spends,
-    /// outputs, etc), but transactions are unlinkable from each other, it is
-    /// slightly preferable to sweep small notes into larger ones in an isolated
-    /// "sweep" transaction, rather than at the point that they should be spent.
-    ///
-    /// Currently, only zero-fee sweep transactions are implemented.
-    #[clap(display_order = 990)]
+    /// One transaction can spend at most eight notes, so a wallet with many
+    /// small notes needs this before it can make a large payment.
     Sweep,
-    /// Broadcast a saved transaction to the network
-    #[clap(display_order = 1000)]
-    Broadcast {
-        /// The transaction to be broadcast
-        transaction: PathBuf,
+    /// Stake with a validator.
+    Delegate {
+        /// How many staking tokens to delegate.
+        amount: String,
+        /// The identity key of the validator.
+        #[clap(long)]
+        to: String,
     },
+    /// Start withdrawing stake from a validator.
+    ///
+    /// The stake becomes unbonding tokens, which `undelegate-claim` turns
+    /// back into staking tokens once the unbonding period is over.
+    Undelegate {
+        /// How many delegation tokens to undelegate: a bare number, or a
+        /// number followed by the delegation token's denomination.
+        amount: String,
+        /// The identity key of the validator, when the amount is a bare
+        /// number and the wallet is staked with more than one validator.
+        #[clap(long)]
+        from: Option<String>,
+    },
+    /// Collect stake that has finished unbonding.
+    UndelegateClaim,
 }
 
 impl TxCmd {
-    /// Determine if this command requires a network sync before it executes.
-    pub fn offline(&self) -> bool {
-        match self {
-            TxCmd::Send { .. } => false,
-            TxCmd::Sweep { .. } => false,
-            TxCmd::Delegate { .. } => false,
-            TxCmd::DelegateMany { .. } => false,
-            TxCmd::Undelegate { .. } => false,
-            TxCmd::UndelegateClaim { .. } => false,
-            TxCmd::Broadcast { .. } => false,
-        }
-    }
-
-    pub async fn exec(&self, app: &mut App) -> Result<()> {
-        // TODO: use a command line flag to determine the fee token,
-        // and pull the appropriate GasPrices out of this rpc response,
-        // the rest should follow
-        // TODO: fetching this here means that no tx commands
-        // can be run in offline mode, which is a bit annoying
-        let gas_prices = app
-            .view
-            .as_mut()
-            .context("view service must be initialized")?
-            .gas_prices(GasPricesRequest {})
-            .await?
-            .into_inner()
-            .gas_prices
-            .expect("gas prices must be available")
-            .try_into()?;
+    pub async fn exec(&self, app: &mut App) -> anyhow::Result<()> {
+        // Fail early on a view-only wallet, before any network traffic.
+        app.spend_key()?;
+        app.sync().await?;
 
         match self {
-            TxCmd::Send {
-                values,
-                to,
-                source: from,
-                memo,
-                fee_tier,
-            } => {
-                // Parse all of the values provided.
-                let values = values
-                    .iter()
-                    .map(|v| v.parse())
-                    .collect::<Result<Vec<Value>, _>>()?;
-                let to = to
-                    .parse::<Address>()
-                    .map_err(|_| anyhow::anyhow!("address is invalid"))?;
-
-                let mut planner = Planner::new(OsRng);
-
-                planner
-                    .set_gas_prices(gas_prices)
-                    .set_fee_tier((*fee_tier).into());
-                for value in values.iter().cloned() {
-                    planner.output(value, to.clone());
-                }
-                let plan = planner
-                    .memo(memo.clone().unwrap_or_default())
-                    .plan(
-                        app.view
-                            .as_mut()
-                            .context("view service must be initialized")?,
-                        AddressIndex::new(*from),
-                    )
-                    .await
-                    .context("can't build send transaction")?;
-                app.build_and_submit_transaction(plan).await?;
-            }
-            TxCmd::Sweep => loop {
-                let plans = plan::sweep(
-                    app.view
-                        .as_mut()
-                        .context("view service must be initialized")?,
-                    OsRng,
-                )
-                .await?;
-                let num_plans = plans.len();
-
-                for (i, plan) in plans.into_iter().enumerate() {
-                    println!("building sweep {i} of {num_plans}");
-                    app.build_and_submit_transaction(plan).await?;
-                }
-                if num_plans == 0 {
-                    println!("finished sweeping");
-                    break;
-                }
-            },
-            TxCmd::Delegate {
-                to,
-                amount,
-                source,
-                fee_tier,
-            } => {
-                let unbonded_amount = {
-                    let Value { amount, asset_id } = amount.parse::<Value>()?;
-                    if asset_id != *STAKING_TOKEN_ASSET_ID {
-                        anyhow::bail!("staking can only be done with the staking token");
-                    }
-                    amount
+            TxCmd::Send { amount, to, to_file, memo } => {
+                let value = parse_value(amount)?;
+                let to = match (to, to_file) {
+                    (Some(to), _) => to.clone(),
+                    (None, Some(path)) => std::fs::read_to_string(path)
+                        .with_context(|| format!("could not read {}", path.display()))?,
+                    (None, None) => anyhow::bail!("give the recipient with --to or --to-file"),
                 };
-
-                let to = to.parse::<IdentityKey>()?;
-
-                let mut stake_client = StakeQueryServiceClient::new(app.pd_channel().await?);
-                let rate_data: RateData = stake_client
-                    .current_validator_rate(tonic::Request::new(to.into()))
-                    .await?
-                    .into_inner()
-                    .try_into()?;
-
-                let mut sct_client = SctQueryServiceClient::new(app.pd_channel().await?);
-                let latest_sync_height = app.view().status().await?.full_sync_height;
-                let epoch = sct_client
-                    .epoch_by_height(EpochByHeightRequest {
-                        height: latest_sync_height,
-                    })
-                    .await?
-                    .into_inner()
-                    .epoch
-                    .expect("epoch must be available")
-                    .into();
-
-                let mut planner = Planner::new(OsRng);
-                planner
-                    .set_gas_prices(gas_prices)
-                    .set_fee_tier((*fee_tier).into());
-                let plan = planner
-                    .delegate(epoch, unbonded_amount, rate_data)
-                    .plan(app.view(), AddressIndex::new(*source))
-                    .await
-                    .context("can't plan delegation, try running pcli tx sweep and try again")?;
-
-                app.build_and_submit_transaction(plan).await?;
+                let to: Address = to
+                    .trim()
+                    .parse()
+                    .context("the recipient is not a valid address")?;
+                let memo = memo.clone();
+                let plan = app
+                    .plan(|planner| planner.send(&mut OsRng, &to, value, memo))
+                    .await?;
+                app.submit(plan).await?;
             }
-            TxCmd::DelegateMany {
-                csv_path,
-                source,
-                fee_tier,
-            } => {
-                let mut stake_client = StakeQueryServiceClient::new(app.pd_channel().await?);
-
-                let mut sct_client = SctQueryServiceClient::new(app.pd_channel().await?);
-                let latest_sync_height = app.view().status().await?.full_sync_height;
-                let epoch = sct_client
-                    .epoch_by_height(EpochByHeightRequest {
-                        height: latest_sync_height,
-                    })
-                    .await?
-                    .into_inner()
-                    .epoch
-                    .expect("epoch must be available")
-                    .into();
-
-                let mut planner = Planner::new(OsRng);
-                planner
-                    .set_gas_prices(gas_prices)
-                    .set_fee_tier((*fee_tier).into());
-
-                let file = File::open(csv_path).context("can't open CSV file")?;
-                let mut reader = csv::ReaderBuilder::new()
-                    .has_headers(false) // Don't skip any rows
-                    .from_reader(file);
-                for result in reader.records() {
-                    let record = result?;
-                    let validator_identity: IdentityKey = record[0].parse()?;
-
-                    let rate_data: RateData = stake_client
-                        .current_validator_rate(tonic::Request::new(validator_identity.into()))
-                        .await?
-                        .into_inner()
-                        .try_into()?;
-
-                    let typed_amount_str = format!("{}penumbra", &record[1]);
-
-                    let unbonded_amount = {
-                        let Value { amount, asset_id } = typed_amount_str.parse::<Value>()?;
-                        if asset_id != *STAKING_TOKEN_ASSET_ID {
-                            anyhow::bail!("staking can only be done with the staking token");
-                        }
-                        amount
-                    };
-
-                    planner.delegate(epoch, unbonded_amount, rate_data);
-                }
-
-                let plan = planner
-                    .plan(app.view(), AddressIndex::new(*source))
-                    .await
-                    .context("can't plan delegation, try running pcli tx sweep and try again")?;
-
-                app.build_and_submit_transaction(plan).await?;
-            }
-            TxCmd::Undelegate {
-                amounts,
-                source,
-                fee_tier,
-            } => {
-                let mut sct_client = SctQueryServiceClient::new(app.pd_channel().await?);
-                let latest_sync_height = app.view().status().await?.full_sync_height;
-                let epoch = sct_client
-                    .epoch_by_height(EpochByHeightRequest {
-                        height: latest_sync_height,
-                    })
-                    .await?
-                    .into_inner()
-                    .epoch
-                    .expect("epoch must be available")
-                    .into();
-
-                let mut planner = Planner::new(OsRng);
-                planner
-                    .set_gas_prices(gas_prices)
-                    .set_fee_tier((*fee_tier).into());
-
-                let mut stake_client = StakeQueryServiceClient::new(app.pd_channel().await?);
-
-                for amount in amounts {
-                    let delegation_value @ Value {
-                        amount: _,
-                        asset_id,
-                    } = amount.parse::<Value>()?;
-
-                    // TODO: it's awkward that we can't just pull the denom out of the `amount` string we were already given
-                    let delegation_token: DelegationToken = app
-                        .view()
-                        .assets()
-                        .await?
-                        .get(&asset_id)
-                        .ok_or_else(|| anyhow::anyhow!("unknown asset id {}", asset_id))?
-                        .clone()
-                        .try_into()
-                        .context("could not parse supplied denomination as a delegation token")?;
-
-                    let from = delegation_token.validator();
-
-                    let rate_data: RateData = stake_client
-                        .current_validator_rate(tonic::Request::new(from.into()))
-                        .await?
-                        .into_inner()
-                        .try_into()?;
-
-                    planner.undelegate(epoch, delegation_value.amount, rate_data);
-                }
-
-                let plan = planner
-                    .plan(
-                        app.view
-                            .as_mut()
-                            .context("view service must be initialized")?,
-                        AddressIndex::new(*source),
-                    )
-                    .await
-                    .context("can't build undelegate plan")?;
-
-                app.build_and_submit_transaction(plan).await?;
-            }
-            TxCmd::UndelegateClaim { fee_tier } => {
-                let channel = app.pd_channel().await?;
-                let view: &mut dyn ViewClient = app
-                    .view
-                    .as_mut()
-                    .context("view service must be initialized")?;
-
-                let current_height = view.status().await?.full_sync_height;
-                let asset_cache = view.assets().await?;
-
-                // Query the view client for the list of undelegations that are ready to be claimed.
-                // We want to claim them into the same address index that currently holds the tokens.
-                let notes = view.unspent_notes_by_address_and_asset().await?;
-
-                let notes: Vec<(
-                    AddressIndex,
-                    Vec<(UnbondingToken, Vec<SpendableNoteRecord>)>,
-                )> = notes
-                    .into_iter()
-                    .map(|(address_index, notes_by_asset)| {
-                        let mut filtered_notes: Vec<(UnbondingToken, Vec<SpendableNoteRecord>)> =
-                            notes_by_asset
-                                .into_iter()
-                                .filter_map(|(asset_id, notes)| {
-                                    // Filter for notes that are unbonding tokens.
-                                    let denom = asset_cache
-                                        .get(&asset_id)
-                                        .expect("asset ID should exist in asset cache")
-                                        .clone();
-                                    match UnbondingToken::try_from(denom) {
-                                        Ok(token) => Some((token, notes)),
-                                        Err(_) => None,
-                                    }
-                                })
-                                .collect();
-
-                        filtered_notes.sort_by_key(|(token, _)| token.unbonding_start_height());
-
-                        (address_index, filtered_notes)
-                    })
-                    .collect();
-
-                for (address_index, notes_by_asset) in notes.into_iter() {
-                    for (token, notes) in notes_by_asset.into_iter() {
-                        println!("claiming {}", token.denom().default_unit());
-
-                        let validator_identity = token.validator();
-                        let unbonding_start_height = token.unbonding_start_height();
-
-                        let mut app_client = AppQueryServiceClient::new(channel.clone());
-                        let mut stake_client = StakeQueryServiceClient::new(channel.clone());
-                        let mut sct_client = SctQueryServiceClient::new(channel.clone());
-
-                        let min_block_delay = app_client
-                            .app_parameters(AppParametersRequest {})
-                            .await?
-                            .into_inner()
-                            .app_parameters
-                            .expect("app parameters must be available")
-                            .stake_params
-                            .expect("stake params must be available")
-                            .unbonding_delay;
-
-                        // Fetch the validator pool's state at present:
-                        let bonding_state = stake_client
-                            .validator_status(ValidatorStatusRequest {
-                                identity_key: Some(validator_identity.into()),
-                            })
-                            .await?
-                            .into_inner()
-                            .status
-                            .context("unable to get validator status")?
-                            .bonding_state
-                            .expect("bonding state must be available")
-                            .try_into()
-                            .expect("valid bonding state");
-
-                        let upper_bound_block_delay = unbonding_start_height + min_block_delay;
-
-                        // We have to be cautious to compute the penalty over the exact range of epochs
-                        // because we could be processing old unbonding tokens that are bound to a validator
-                        // that transitioned to a variety of states, incurring penalties that do not apply
-                        // to these tokens.
-                        // We can replace this with a single gRPC call to the staking component.
-                        // For now, this is sufficient.
-                        let unbonding_height = match bonding_state {
-                            validator::BondingState::Bonded => upper_bound_block_delay,
-                            validator::BondingState::Unbonding { unbonds_at_height } => {
-                                if unbonds_at_height > unbonding_start_height {
-                                    unbonds_at_height.min(upper_bound_block_delay)
-                                } else {
-                                    current_height
-                                }
-                            }
-                            validator::BondingState::Unbonded => current_height,
-                        };
-
-                        // if the unbonding height is in the future we clamp to the current height:
-                        let unbonding_height = unbonding_height.min(current_height);
-
-                        let start_epoch_index = sct_client
-                            .epoch_by_height(EpochByHeightRequest {
-                                height: unbonding_start_height,
-                            })
-                            .await
-                            .expect("can get epoch by height")
-                            .into_inner()
-                            .epoch
-                            .context("unable to get epoch for unbonding start height")?
-                            .index;
-
-                        let end_epoch_index = sct_client
-                            .epoch_by_height(EpochByHeightRequest {
-                                height: unbonding_height,
-                            })
-                            .await
-                            .expect("can get epoch by height")
-                            .into_inner()
-                            .epoch
-                            .context("unable to get epoch for unbonding end height")?
-                            .index;
-
-                        let penalty: Penalty = stake_client
-                            .validator_penalty(tonic::Request::new(ValidatorPenaltyRequest {
-                                identity_key: Some(validator_identity.into()),
-                                start_epoch_index,
-                                end_epoch_index,
-                            }))
-                            .await?
-                            .into_inner()
-                            .penalty
-                            .ok_or_else(|| {
-                                anyhow::anyhow!(
-                                    "no penalty returned for validator {}",
-                                    validator_identity
-                                )
-                            })?
-                            .try_into()?;
-
-                        let mut planner = Planner::new(OsRng);
-                        planner
-                            .set_gas_prices(gas_prices.clone())
-                            .set_fee_tier((*fee_tier).into());
-                        let unbonding_amount = notes.iter().map(|n| n.note.amount()).sum();
-
-                        let plan = planner
-                            .undelegate_claim(UndelegateClaimPlan {
-                                validator_identity,
-                                unbonding_start_height,
-                                penalty,
-                                unbonding_amount,
-                                balance_blinding: Fr::rand(&mut OsRng),
-                                proof_blinding_r: Fq::rand(&mut OsRng),
-                                proof_blinding_s: Fq::rand(&mut OsRng),
-                            })
-                            .plan(
-                                app.view
-                                    .as_mut()
-                                    .context("view service must be initialized")?,
-                                address_index,
-                            )
-                            .await?;
-                        app.build_and_submit_transaction(plan).await?;
+            TxCmd::Sweep => {
+                let mut merged_any = false;
+                loop {
+                    let plans = app.plan(|planner| planner.sweep(&mut OsRng)).await?;
+                    if plans.is_empty() {
+                        break;
+                    }
+                    merged_any = true;
+                    for plan in plans {
+                        app.submit(plan).await?;
                     }
                 }
+                if merged_any {
+                    println!("Done: the wallet's notes are merged.");
+                } else {
+                    println!("Nothing to merge.");
+                }
             }
-            TxCmd::Broadcast { transaction } => {
-                let transaction: Transaction = serde_json::from_slice(&fs::read(transaction)?)?;
-                app.submit_transaction(transaction).await?;
+            TxCmd::Delegate { amount, to } => {
+                let value = parse_value(amount)?;
+                anyhow::ensure!(
+                    value.asset_id == *STAKING_TOKEN_ASSET_ID,
+                    "only the staking token ({}) can be delegated",
+                    STAKING_TOKEN_DENOM.default_unit()
+                );
+                let validator: IdentityKey =
+                    to.trim().parse().context("that is not a valid validator identity key")?;
+                let node = app.node().await?;
+                let rate_data = node.validator_rate(validator).await?;
+                let epoch = node.epoch_by_height(app.state()?.next_height()).await?;
+                let plan = app
+                    .plan(|planner| planner.delegate(&mut OsRng, &rate_data, epoch, value.amount))
+                    .await?;
+                // So the new tokens are shown by name from now on.
+                let token = DelegationToken::new(validator);
+                app.state()?.register_denom(&token.denom().base_denom().denom);
+                app.submit(plan).await?;
             }
+            TxCmd::Undelegate { amount, from } => {
+                let (validator, delegation_amount) = resolve_undelegation(app, amount, from)?;
+                let node = app.node().await?;
+                let rate_data = node.validator_rate(validator).await?;
+                let epoch = node.epoch_by_height(app.state()?.next_height()).await?;
+                let plan = app
+                    .plan(|planner| {
+                        planner.undelegate(&mut OsRng, &rate_data, epoch, delegation_amount)
+                    })
+                    .await?;
+                let token = UnbondingToken::new(validator, epoch.start_height);
+                app.state()?.register_denom(&token.denom().base_denom().denom);
+                app.submit(plan).await?;
+                println!(
+                    "The stake is now unbonding. Run `pcli tx undelegate-claim` once the \
+                     unbonding period is over to get the staking tokens back."
+                );
+            }
+            TxCmd::UndelegateClaim => claim_all(app).await?,
         }
-
         Ok(())
     }
+}
+
+/// Works out which validator to undelegate from, and how many delegation tokens.
+fn resolve_undelegation(
+    app: &mut App,
+    amount: &str,
+    from: &Option<String>,
+) -> anyhow::Result<(IdentityKey, penumbra_sdk_num::Amount)> {
+    let state = app.state()?;
+    let cache = state.asset_cache();
+    let from: Option<IdentityKey> = from
+        .as_ref()
+        .map(|text| text.trim().parse().context("that is not a valid validator identity key"))
+        .transpose()?;
+
+    if !is_bare_number(amount) {
+        // The denomination names the validator.
+        let value: Value = parse_value(amount)?;
+        let token: DelegationToken = cache
+            .get(&value.asset_id)
+            .cloned()
+            .context("the wallet holds no such asset")?
+            .try_into()
+            .context("that is not a delegation token; only delegation tokens can be undelegated")?;
+        if let Some(from) = from {
+            anyhow::ensure!(
+                from == token.validator(),
+                "the amount's denomination and --from name different validators"
+            );
+        }
+        return Ok((token.validator(), value.amount));
+    }
+
+    let validator = match from {
+        Some(validator) => validator,
+        None => {
+            // A bare number is unambiguous if the wallet stakes with one validator.
+            let held: Vec<IdentityKey> = state
+                .balances()
+                .keys()
+                .filter_map(|id| cache.get(id).cloned())
+                .filter_map(|metadata| DelegationToken::try_from(metadata).ok())
+                .map(|token| token.validator())
+                .collect();
+            match held.as_slice() {
+                [validator] => *validator,
+                [] => anyhow::bail!("the wallet holds no delegation tokens"),
+                _ => anyhow::bail!(
+                    "the wallet is staked with several validators; say which one with --from"
+                ),
+            }
+        }
+    };
+    let unit = DelegationToken::new(validator).default_unit();
+    let delegation_amount = unit
+        .parse_value(amount.trim())
+        .with_context(|| format!("'{amount}' is not a valid amount"))?;
+    Ok((validator, delegation_amount))
+}
+
+/// Claims every kind of unbonding token the wallet holds that is ready.
+async fn claim_all(app: &mut App) -> anyhow::Result<()> {
+    let node = app.node().await?;
+    let unbonding_delay = node
+        .app_parameters()
+        .await?
+        .stake_params
+        .context("the node returned no staking parameters")?
+        .unbonding_delay;
+
+    // The unbonding tokens the wallet holds, oldest first.
+    let mut tokens: Vec<UnbondingToken> = {
+        let state = app.state()?;
+        let cache = state.asset_cache();
+        state
+            .balances()
+            .keys()
+            .filter_map(|id| cache.get(id).cloned())
+            .filter_map(|metadata| UnbondingToken::try_from(metadata).ok())
+            .collect()
+    };
+    tokens.sort_by_key(|token| token.unbonding_start_height());
+    if tokens.is_empty() {
+        println!("The wallet holds no unbonding tokens.");
+        return Ok(());
+    }
+
+    for token in tokens {
+        let validator = token.validator();
+        let start_height = token.unbonding_start_height();
+        // A wallet with many notes of one token needs more than one transaction.
+        loop {
+            let (next_height, held, cache) = {
+                let state = app.state()?;
+                (state.next_height(), state.balance_of(token.id()), state.asset_cache())
+            };
+            if held == 0 {
+                break;
+            }
+
+            // When the chain lets this token be claimed. This mirrors the
+            // chain's own rule: stake with a bonded validator waits out the
+            // unbonding delay; stake with a validator that is itself
+            // unbonding is free when the validator is, if that is sooner;
+            // stake with an unbonded validator is free at once.
+            let delay_end = start_height.saturating_add(unbonding_delay);
+            let claimable_at = match node.validator_status(validator).await?.bonding_state {
+                BondingState::Bonded => delay_end,
+                BondingState::Unbonding { unbonds_at_height } if unbonds_at_height > start_height => {
+                    unbonds_at_height.min(delay_end)
+                }
+                BondingState::Unbonding { .. } | BondingState::Unbonded => next_height,
+            };
+            let value = Value { amount: held.into(), asset_id: token.id() };
+            if claimable_at > next_height {
+                println!(
+                    "{} can be claimed from block {claimable_at} ({} blocks from now).",
+                    format_value(value, &cache),
+                    claimable_at - next_height
+                );
+                break;
+            }
+
+            // The penalty is whatever slashing the validator suffered while
+            // the tokens were unbonding; the chain checks it against its records.
+            let start_epoch = node.epoch_by_height(start_height).await?;
+            let end_epoch = node.epoch_by_height(claimable_at).await?;
+            let penalty = node
+                .validator_penalty(validator, start_epoch.index, end_epoch.index)
+                .await?;
+
+            println!("Claiming {}...", format_value(value, &cache));
+            let plan = app
+                .plan(|planner| {
+                    planner.undelegate_claim(&mut OsRng, validator, start_height, penalty)
+                })
+                .await?;
+            app.submit(plan).await?;
+        }
+    }
+    Ok(())
 }

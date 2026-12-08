@@ -1,126 +1,101 @@
-use anyhow::Result;
+use penumbra_sdk_asset::Value;
 
-use address::AddressCmd;
-use balance::BalanceCmd;
-use staked::StakedCmd;
-use transaction_hashes::TransactionHashesCmd;
-use tx::TxCmd;
-use wallet_id::WalletIdCmd;
-
-use crate::App;
-
-mod address;
-mod balance;
-mod staked;
-mod wallet_id;
-
-pub mod transaction_hashes;
-mod tx;
+use crate::app::App;
+use crate::format::format_value;
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ViewCmd {
-    /// View your wallet id
-    WalletId(WalletIdCmd),
-    /// View one of your addresses, either by numerical index, or a random ephemeral one.
-    Address(AddressCmd),
-    /// View your account balances.
-    Balance(BalanceCmd),
-    /// View your staked delegation tokens.
-    Staked(StakedCmd),
-    /// Deletes all scanned data and local state, while leaving keys untouched.
-    Reset(Reset),
-    /// Synchronizes the client, privately scanning the chain state.
-    ///
-    /// `pcli` syncs automatically prior to any action requiring chain state,
-    /// but this command can be used to "pre-sync" before interactive use.
+    /// Show the wallet's address, to give to people who want to pay you.
+    Address,
+    /// Show how much the wallet holds of each asset.
+    Balance,
+    /// List the wallet's notes.
+    Notes {
+        /// Include notes that have been spent.
+        #[clap(long)]
+        all: bool,
+    },
+    /// Catch up with the chain.
     Sync,
-    /// Get transaction hashes and block heights of spendable notes.
-    #[clap(visible_alias = "list-tx-hashes")]
-    ListTransactionHashes(TransactionHashesCmd),
-    /// Displays a transaction's details by hash.
-    Tx(TxCmd),
+    /// Forget everything learned from the chain. Keys are kept; the next
+    /// command syncs from the start.
+    Reset,
 }
 
 impl ViewCmd {
-    pub fn offline(&self) -> bool {
+    pub async fn exec(&self, app: &mut App) -> anyhow::Result<()> {
         match self {
-            ViewCmd::WalletId(wallet_id_cmd) => wallet_id_cmd.offline(),
-            ViewCmd::Address(address_cmd) => address_cmd.offline(),
-            ViewCmd::Balance(balance_cmd) => balance_cmd.offline(),
-            ViewCmd::Staked(staked_cmd) => staked_cmd.offline(),
-            ViewCmd::Reset(_) => true,
-            ViewCmd::Sync => false,
-            ViewCmd::ListTransactionHashes(transactions_cmd) => transactions_cmd.offline(),
-            ViewCmd::Tx(tx_cmd) => tx_cmd.offline(),
-        }
-    }
-
-    pub async fn exec(&self, app: &mut App) -> Result<()> {
-        // TODO: refactor view methods to take a single App
-        let full_viewing_key = app.config.full_viewing_key.clone();
-
-        match self {
-            ViewCmd::WalletId(wallet_id_cmd) => {
-                wallet_id_cmd.exec(&full_viewing_key)?;
+            ViewCmd::Address => {
+                println!("{}", app.config.full_viewing_key.address());
             }
-            ViewCmd::Tx(tx_cmd) => {
-                tx_cmd.exec(app).await?;
+            ViewCmd::Balance => {
+                app.sync().await?;
+                let state = app.state()?;
+                let cache = state.asset_cache();
+                let balances = state.balances();
+                if balances.is_empty() {
+                    println!("The wallet is empty.");
+                }
+                for (asset_id, amount) in balances {
+                    let value = Value { amount: amount.into(), asset_id };
+                    let notes = state.unspent_notes_of(asset_id).len();
+                    let plural = if notes == 1 { "" } else { "s" };
+                    println!("{}  ({notes} note{plural})", format_value(value, &cache));
+                }
             }
-            ViewCmd::ListTransactionHashes(transactions_cmd) => {
-                let view_client = app.view();
-                transactions_cmd
-                    .exec(&full_viewing_key, view_client)
-                    .await?;
+            ViewCmd::Notes { all } => {
+                app.sync().await?;
+                let state = app.state()?;
+                let cache = state.asset_cache();
+                let mut shown = 0;
+                for record in state.notes() {
+                    if record.is_spent() && !all {
+                        continue;
+                    }
+                    shown += 1;
+                    let status = match record.height_spent {
+                        Some(height) => format!("spent in block {height}"),
+                        None => "unspent".to_string(),
+                    };
+                    println!(
+                        "{}  received in block {}, {status}",
+                        format_value(record.value(), &cache),
+                        record.height_created,
+                    );
+                    if let Some(memo) = &record.memo {
+                        if !memo.text.is_empty() {
+                            println!("    memo: {}", memo.text);
+                        }
+                        if memo.return_address != state.address() {
+                            println!("    from: {}", memo.return_address);
+                        }
+                    }
+                }
+                if shown == 0 {
+                    println!("No notes.");
+                }
             }
             ViewCmd::Sync => {
-                // We set needs_sync() -> true, so by this point, we have
-                // already synchronized the wallet above, so we can just return.
+                app.sync().await?;
+                match app.state()?.last_height() {
+                    Some(height) => println!("Synced to block {height}."),
+                    None => println!("The node has no blocks yet."),
+                }
             }
-            ViewCmd::Reset(_reset) => {
-                // The wallet has already been reset by a short-circuiting path.
-            }
-            ViewCmd::Address(address_cmd) => {
-                address_cmd.exec(&full_viewing_key)?;
-            }
-            ViewCmd::Balance(balance_cmd) => {
-                let view_client = app.view();
-                balance_cmd.exec(view_client).await?;
-            }
-            ViewCmd::Staked(staked_cmd) => {
-                let channel = app.pd_channel().await?;
-                let view_client = app.view();
-                staked_cmd
-                    .exec(&full_viewing_key, view_client, channel)
-                    .await?;
+            ViewCmd::Reset => {
+                let path = app.state_path();
+                match std::fs::remove_file(&path) {
+                    Ok(()) => println!("Removed {}.", path.display()),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        println!("Nothing to reset.")
+                    }
+                    Err(error) => {
+                        return Err(anyhow::Error::new(error)
+                            .context(format!("could not remove {}", path.display())))
+                    }
+                }
             }
         }
-
-        Ok(())
-    }
-}
-
-#[derive(Debug, clap::Parser)]
-pub struct Reset;
-
-impl Reset {
-    pub fn exec(&self, data_path: impl AsRef<camino::Utf8Path>) -> Result<()> {
-        tracing::info!("resetting client state");
-        let view_path = data_path.as_ref().join(crate::VIEW_FILE_NAME);
-        if view_path.is_file() {
-            std::fs::remove_file(&view_path)?;
-            println!("Deleted view data at {view_path}");
-        } else if view_path.exists() {
-            anyhow::bail!(
-                "Expected view data at {} but found something that is not a file; refusing to delete it",
-                view_path
-            );
-        } else {
-            anyhow::bail!(
-                "No view data exists at {}, so it cannot be deleted",
-                view_path
-            );
-        }
-
         Ok(())
     }
 }

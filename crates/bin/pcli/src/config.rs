@@ -1,85 +1,121 @@
+//! The wallet's configuration file.
+
+use std::io::Write as _;
 use std::path::Path;
 
-use anyhow::{Context, Result};
-#[cfg(feature = "ledger")]
-use penumbra_sdk_custody_ledger_usb::Config as LedgerConfig;
+use anyhow::Context as _;
+use penumbra_sdk_keys::{FullViewingKey, SpendKey};
 use serde::{Deserialize, Serialize};
-use serde_with::{serde_as, DisplayFromStr};
-use url::Url;
 
-use penumbra_sdk_custody::{
-    encrypted::Config as EncryptedConfig, soft_kms::Config as SoftKmsConfig,
-    threshold::Config as ThresholdConfig,
-};
-use penumbra_sdk_keys::FullViewingKey;
+/// The name of the configuration file inside the home directory.
+pub const CONFIG_FILE: &str = "config.toml";
 
-/// Configuration data for `pcli`.
-#[serde_as]
-#[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
+/// Contents of `config.toml`.
+///
+/// The spend key is stored in the clear, so the file is created readable by
+/// its owner only. A view-only wallet has no spend key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PcliConfig {
-    /// The URL of the gRPC endpoint used to talk to pd.
-    pub grpc_url: Url,
-    /// If set, use a remote view service instead of local synchronization.
-    pub view_url: Option<Url>,
-    /// Disable the scary "you will lose all your money" warning.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub disable_warning: bool,
-    /// The FVK used for viewing chain data.
-    #[serde_as(as = "DisplayFromStr")]
+    /// The gRPC address of the node.
+    pub grpc_url: String,
+    /// The key used to find the wallet's notes.
+    #[serde(with = "as_string")]
     pub full_viewing_key: FullViewingKey,
-    /// The custody backend to use.
-    pub custody: CustodyConfig,
+    /// The key that can spend, absent for a view-only wallet.
+    #[serde(default, with = "as_optional_string", skip_serializing_if = "Option::is_none")]
+    pub spend_key: Option<SpendKey>,
 }
 
 impl PcliConfig {
-    pub fn load<P: AsRef<Path> + std::fmt::Display>(path: P) -> Result<Self> {
-        let contents = std::fs::read_to_string(&path).context(format!(
-            "pcli config file not found: {}. hint: run 'pcli init' to create new keys",
-            &path
-        ))?;
-        Ok(toml::from_str(&contents)?)
+    pub fn load(path: &Path) -> anyhow::Result<Self> {
+        let contents = std::fs::read_to_string(path).with_context(|| {
+            format!(
+                "no wallet configuration at {}; run `pcli init` to create a wallet",
+                path.display()
+            )
+        })?;
+        let config: Self = toml::from_str(&contents)
+            .with_context(|| format!("{} is not a valid configuration file", path.display()))?;
+        if let Some(spend_key) = &config.spend_key {
+            anyhow::ensure!(
+                spend_key.full_viewing_key() == &config.full_viewing_key,
+                "{}: the spend key and the full viewing key belong to different wallets",
+                path.display()
+            );
+        }
+        Ok(config)
     }
 
-    pub fn save<P: AsRef<Path>>(&self, path: P) -> Result<()> {
-        let contents = toml::to_string_pretty(&self)?;
-        std::fs::write(path, contents)?;
-        Ok(())
+    /// Writes a new configuration file. Fails if one already exists, so that
+    /// keys are never overwritten by accident.
+    pub fn create(&self, path: &Path) -> anyhow::Result<()> {
+        let contents = toml::to_string_pretty(self).context("could not encode the configuration")?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let mut file = options.open(path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                anyhow::anyhow!(
+                    "a wallet already exists at {}; move it away first if you really want a new one",
+                    path.display()
+                )
+            } else {
+                anyhow::Error::new(error).context(format!("could not create {}", path.display()))
+            }
+        })?;
+        file.write_all(contents.as_bytes())
+            .and_then(|()| file.sync_all())
+            .with_context(|| format!("could not write {}", path.display()))
     }
 }
 
-/// The custody backend to use.
-#[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
-#[serde(tag = "backend")]
-#[allow(clippy::large_enum_variant)]
-pub enum CustodyConfig {
-    /// A view-only client that can't sign transactions.
-    ViewOnly,
-    /// A software key management service.
-    SoftKms(SoftKmsConfig),
-    /// A manual threshold custody service.
-    Threshold(ThresholdConfig),
-    /// An encrypted custody service.
-    Encrypted(EncryptedConfig),
-    /// A custody service using an external ledger device.
-    #[cfg(feature = "ledger")]
-    Ledger(LedgerConfig),
-}
+/// Stores a value as its text form (the bech32 encoding, for keys).
+mod as_string {
+    use std::{fmt::Display, str::FromStr};
 
-impl Default for CustodyConfig {
-    fn default() -> Self {
-        Self::ViewOnly
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<T: Display, S: Serializer>(value: &T, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(value)
+    }
+
+    pub fn deserialize<'de, T, D>(d: D) -> Result<T, D::Error>
+    where
+        T: FromStr,
+        T::Err: Display,
+        D: Deserializer<'de>,
+    {
+        String::deserialize(d)?.parse().map_err(serde::de::Error::custom)
     }
 }
 
-/// Helper function for Serde serialization, allowing us to skip serialization
-/// of default config values.  Rationale: if we don't skip serialization of
-/// defaults, if someone serializes a config with some default values, they're
-/// "pinning" the current defaults as their choices for all time, and we have no
-/// way to distinguish between fields they configured explicitly and ones they
-/// passed through from the defaults. If we skip serializing default values,
-/// then we know every value in the config was explicitly set.
-fn is_default<T: Default + Eq>(value: &T) -> bool {
-    *value == T::default()
+/// Like [`as_string`], for an optional value.
+mod as_optional_string {
+    use std::{fmt::Display, str::FromStr};
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<T: Display, S: Serializer>(value: &Option<T>, s: S) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(value) => s.collect_str(value),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, T, D>(d: D) -> Result<Option<T>, D::Error>
+    where
+        T: FromStr,
+        T::Err: Display,
+        D: Deserializer<'de>,
+    {
+        Option::<String>::deserialize(d)?
+            .map(|text| text.parse().map_err(serde::de::Error::custom))
+            .transpose()
+    }
 }
 
 #[cfg(test)]
@@ -87,25 +123,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn toml_config() {
+    fn config_round_trips_and_is_private() {
+        let spend_key = SpendKey::new([3; 32], 0);
         let config = PcliConfig {
-            grpc_url: Url::parse("https://grpc.testnet.penumbra.zone").unwrap(),
-            disable_warning: false,
-            view_url: None,
-            full_viewing_key: penumbra_sdk_keys::test_keys::FULL_VIEWING_KEY.clone(),
-            custody: CustodyConfig::SoftKms(SoftKmsConfig::from(
-                penumbra_sdk_keys::test_keys::SPEND_KEY.clone(),
-            )),
+            grpc_url: "http://127.0.0.1:8080".into(),
+            full_viewing_key: spend_key.full_viewing_key().clone(),
+            spend_key: Some(spend_key.clone()),
         };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(CONFIG_FILE);
+        config.create(&path).expect("create");
+        assert_eq!(PcliConfig::load(&path).expect("load"), config);
+        // An existing wallet is never overwritten.
+        assert!(config.create(&path).is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&path).expect("metadata").permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
 
-        let mut config2 = config.clone();
-        config2.custody = CustodyConfig::ViewOnly;
-        config2.disable_warning = true;
+        // View-only: no spend key in the file at all.
+        let view_only = PcliConfig { spend_key: None, ..config.clone() };
+        let path = dir.path().join("view-only.toml");
+        view_only.create(&path).expect("create");
+        assert!(!std::fs::read_to_string(&path).expect("read").contains("spend_key"));
+        assert_eq!(PcliConfig::load(&path).expect("load"), view_only);
 
-        let toml_config = toml::to_string_pretty(&config).unwrap();
-        let toml_config2 = toml::to_string_pretty(&config2).unwrap();
-
-        println!("{}", toml_config);
-        println!("{}", toml_config2);
+        // Mismatched keys are refused.
+        let mismatched = PcliConfig { spend_key: Some(SpendKey::new([4; 32], 0)), ..config };
+        let path = dir.path().join("mismatched.toml");
+        mismatched.create(&path).expect("create");
+        assert!(PcliConfig::load(&path).is_err());
     }
 }

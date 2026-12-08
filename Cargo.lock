@@ -3569,6 +3569,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "pcli"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "directories",
+ "penumbra-sdk-asset",
+ "penumbra-sdk-keys",
+ "penumbra-sdk-num",
+ "penumbra-sdk-proto",
+ "penumbra-sdk-stake",
+ "penumbra-sdk-transaction",
+ "penumbra-sdk-txhash",
+ "penumbra-sdk-wallet",
+ "rand_core 0.6.4",
+ "rustls 0.23.21",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml 0.7.8",
+]
+
+[[package]]
 name = "pd"
 version = "2.1.1"
 dependencies = [
@@ -4228,6 +4252,36 @@ dependencies = [
  "penumbra-sdk-proto",
  "quartz-crypto",
  "serde",
+]
+
+[[package]]
+name = "penumbra-sdk-wallet"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "base64 0.21.7",
+ "futures",
+ "penumbra-sdk-asset",
+ "penumbra-sdk-compact-block",
+ "penumbra-sdk-fee",
+ "penumbra-sdk-keys",
+ "penumbra-sdk-num",
+ "penumbra-sdk-proto",
+ "penumbra-sdk-sct",
+ "penumbra-sdk-shielded-pool",
+ "penumbra-sdk-stake",
+ "penumbra-sdk-tct",
+ "penumbra-sdk-transaction",
+ "penumbra-sdk-txhash",
+ "quartz-crypto",
+ "rand_core 0.6.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tendermint",
+ "tokio",
+ "tonic",
+ "tracing",
 ]
 
 [[package]]
@@ -5079,6 +5133,7 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki 0.102.8",
  "subtle",
@@ -6223,13 +6278,16 @@ dependencies = [
  "percent-encoding",
  "pin-project",
  "prost",
+ "rustls-pemfile 2.2.0",
  "socket2",
  "tokio",
+ "tokio-rustls 0.26.1",
  "tokio-stream",
  "tower 0.4.13",
  "tower-layer",
  "tower-service",
  "tracing",
+ "webpki-roots",
 ]
 
 [[package]]

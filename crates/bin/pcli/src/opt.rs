@@ -1,160 +1,55 @@
-use crate::{
-    config::{CustodyConfig, PcliConfig},
-    default_home,
-    terminal::ActualTerminal,
-    App, Command,
-};
-use anyhow::Result;
-use camino::Utf8PathBuf;
+//! Top-level command-line options.
+
+use std::path::PathBuf;
+
 use clap::Parser;
-use penumbra_sdk_custody::{null_kms::NullKms, soft_kms::SoftKms};
-use penumbra_sdk_proto::box_grpc_svc;
-use penumbra_sdk_proto::{
-    custody::v1::{
-        custody_service_client::CustodyServiceClient, custody_service_server::CustodyServiceServer,
-    },
-    view::v1::{view_service_client::ViewServiceClient, view_service_server::ViewServiceServer},
-};
-use penumbra_sdk_view::ViewServer;
-use std::io::IsTerminal as _;
-use tracing_subscriber::EnvFilter;
-use url::Url;
+
+use crate::app::App;
+use crate::command::Command;
+
+/// The node address used when none is configured.
+pub const DEFAULT_NODE: &str = "http://127.0.0.1:8080";
 
 #[derive(Debug, Parser)]
-#[clap(name = "pcli", about = "The Penumbra command-line interface.", version)]
+#[clap(name = "pcli", about = "The command-line wallet for Quartz.", version)]
 pub struct Opt {
-    #[clap(subcommand)]
-    pub cmd: Command,
-    /// The home directory used to store configuration and data.
-    #[clap(long, default_value_t = default_home(), env = "PENUMBRA_PCLI_HOME")]
-    pub home: Utf8PathBuf,
-    /// Override the GRPC URL that will be used to connect to a fullnode.
+    /// The directory holding the wallet's configuration and state.
+    #[clap(long, env = "PCLI_HOME", default_value_os_t = default_home(), global = true)]
+    pub home: PathBuf,
+
+    /// The gRPC address of the node to use, for example http://127.0.0.1:8080.
     ///
-    /// By default, this URL is provided by pcli's config. See `pcli init` for more information.
-    #[clap(long, parse(try_from_str = Url::parse))]
-    pub grpc_url: Option<Url>,
+    /// `init` stores it in the configuration; for other commands it replaces
+    /// the configured address for this run only.
+    #[clap(long, env = "PCLI_NODE", global = true)]
+    pub node: Option<String>,
+
+    #[clap(subcommand)]
+    pub command: Command,
+}
+
+/// The default home directory, in the platform's place for application data.
+fn default_home() -> PathBuf {
+    directories::ProjectDirs::from("zone", "quartz", "pcli")
+        .map(|dirs| dirs.data_dir().to_path_buf())
+        .unwrap_or_else(|| PathBuf::from(".pcli"))
 }
 
 impl Opt {
-    pub fn init_tracing(&mut self) {
-        tracing_subscriber::fmt()
-            .with_ansi(std::io::stdout().is_terminal())
-            .with_env_filter(
-                EnvFilter::from_default_env()
-                    // Without explicitly disabling the `r1cs` target, the ZK proof implementations
-                    // will spend an enormous amount of CPU and memory building useless tracing output.
-                    .add_directive(
-                        "r1cs=off"
-                            .parse()
-                            .expect("rics=off is a valid filter directive"),
-                    ),
-            )
-            .with_writer(std::io::stderr)
-            .init();
-    }
-
-    pub fn load_config(&self) -> Result<PcliConfig> {
-        let path = self.home.join(crate::CONFIG_FILE_NAME);
-        let mut config = PcliConfig::load(path)?;
-        if let Some(grpc_url) = &self.grpc_url {
-            config.grpc_url = grpc_url.clone();
+    pub async fn run(self) -> anyhow::Result<()> {
+        match self.command {
+            // `init` creates the configuration, so it cannot load one.
+            Command::Init(cmd) => cmd.exec(&self.home, self.node),
+            command => {
+                let mut app = App::load(&self.home, self.node)?;
+                match command {
+                    Command::Init(_) => unreachable!("handled above"),
+                    Command::View(cmd) => cmd.exec(&mut app).await,
+                    Command::Tx(cmd) => cmd.exec(&mut app).await,
+                    Command::Validator(cmd) => cmd.exec(&mut app).await,
+                    Command::Query(cmd) => cmd.exec(&mut app).await,
+                }
+            }
         }
-        Ok(config)
-    }
-
-    pub async fn into_app(self) -> Result<(App, Command)> {
-        let config = self.load_config()?;
-        let fvk = config.full_viewing_key.clone();
-
-        // Build the custody service...
-        let custody = match &config.custody {
-            CustodyConfig::ViewOnly => {
-                tracing::info!("using view-only custody service");
-                let null_kms = NullKms::default();
-                let custody_svc = CustodyServiceServer::new(null_kms);
-                CustodyServiceClient::new(box_grpc_svc::local(custody_svc))
-            }
-            CustodyConfig::SoftKms(config) => {
-                tracing::info!("using software KMS custody service");
-                let soft_kms = SoftKms::new(config.clone());
-                let custody_svc = CustodyServiceServer::new(soft_kms);
-                CustodyServiceClient::new(box_grpc_svc::local(custody_svc))
-            }
-            CustodyConfig::Threshold(config) => {
-                tracing::info!("using manual threshold custody service");
-                let threshold_kms = penumbra_sdk_custody::threshold::Threshold::new(
-                    config.clone(),
-                    ActualTerminal {
-                        fvk: Some(fvk.clone()),
-                    },
-                );
-                let custody_svc = CustodyServiceServer::new(threshold_kms);
-                CustodyServiceClient::new(box_grpc_svc::local(custody_svc))
-            }
-            CustodyConfig::Encrypted(config) => {
-                tracing::info!("using encrypted custody service");
-                let encrypted_kms = penumbra_sdk_custody::encrypted::Encrypted::new(
-                    config.clone(),
-                    ActualTerminal {
-                        fvk: Some(fvk.clone()),
-                    },
-                );
-                let custody_svc = CustodyServiceServer::new(encrypted_kms);
-                CustodyServiceClient::new(box_grpc_svc::local(custody_svc))
-            }
-            #[cfg(feature = "ledger")]
-            CustodyConfig::Ledger(config) => {
-                tracing::info!("using ledger custody service");
-                let service = penumbra_sdk_custody_ledger_usb::Service::new(config.clone());
-                let custody_svc = CustodyServiceServer::new(service);
-                CustodyServiceClient::new(box_grpc_svc::local(custody_svc))
-            }
-        };
-
-        // ...and the view service...
-        let view = match (self.cmd.offline(), &config.view_url) {
-            // In offline mode, don't construct a view service at all.
-            (true, _) => None,
-            (false, Some(view_url)) => {
-                // Use a remote view service.
-                tracing::info!(%view_url, "using remote view service");
-
-                let ep = tonic::transport::Endpoint::new(view_url.to_string())?;
-                Some(ViewServiceClient::new(box_grpc_svc::connect(ep).await?))
-            }
-            (false, None) => {
-                // Use an in-memory view service.
-                let path = self.home.join(crate::VIEW_FILE_NAME);
-                tracing::info!(%path, "using local view service");
-
-                let registry_path = self.home.join("registry.json");
-                // Check if the path exists or set it to none
-                let registry_path = if registry_path.exists() {
-                    Some(registry_path)
-                } else {
-                    None
-                };
-
-                let svc = ViewServer::load_or_initialize(
-                    Some(path),
-                    registry_path,
-                    &config.full_viewing_key,
-                    config.grpc_url.clone(),
-                )
-                .await?;
-
-                // Now build the view and custody clients, doing gRPC with ourselves
-                let svc = ViewServiceServer::new(svc);
-                Some(ViewServiceClient::new(box_grpc_svc::local(svc)))
-            }
-        };
-
-        let app = App {
-            view,
-            custody,
-            config,
-            save_transaction_here_instead: None,
-        };
-        Ok((app, self.cmd))
     }
 }
