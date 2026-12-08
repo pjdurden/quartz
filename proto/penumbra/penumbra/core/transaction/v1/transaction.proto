@@ -79,6 +79,7 @@ message Action {
     component.shielded_pool.v1.Output output = 2;
     component.dex.v1.Swap swap = 3;
     component.dex.v1.SwapClaim swap_claim = 4;
+    component.shielded_pool.v1.Transfer transfer = 5;
 
     // Uncommon actions have numbers > 15.
 

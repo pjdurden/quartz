@@ -61,6 +61,77 @@ impl ::prost::Name for GenesisContent {
         "/penumbra.core.component.shielded_pool.v1.GenesisContent".into()
     }
 }
+/// A private movement of one asset: two notes are consumed, two are created,
+/// and a public amount enters or leaves the shielded pool.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Transfer {
+    #[prost(message, optional, tag = "1")]
+    pub body: ::core::option::Option<TransferBody>,
+    /// The zero-knowledge proof. Not covered by the transaction's effect hash;
+    /// the proof itself is bound to that hash.
+    #[prost(bytes = "vec", tag = "2")]
+    pub proof: ::prost::alloc::vec::Vec<u8>,
+}
+impl ::prost::Name for Transfer {
+    const NAME: &'static str = "Transfer";
+    const PACKAGE: &'static str = "penumbra.core.component.shielded_pool.v1";
+    fn full_name() -> ::prost::alloc::string::String {
+        "penumbra.core.component.shielded_pool.v1.Transfer".into()
+    }
+    fn type_url() -> ::prost::alloc::string::String {
+        "/penumbra.core.component.shielded_pool.v1.Transfer".into()
+    }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct TransferBody {
+    /// A past root of the note commitment tree.
+    #[prost(bytes = "vec", tag = "1")]
+    pub anchor: ::prost::alloc::vec::Vec<u8>,
+    /// The nullifiers of the two consumed notes (exactly two).
+    #[prost(bytes = "vec", repeated, tag = "2")]
+    pub nullifiers: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+    /// The two created notes (exactly two).
+    #[prost(message, repeated, tag = "3")]
+    pub outputs: ::prost::alloc::vec::Vec<TransferOutput>,
+    /// The asset of all four notes.
+    #[prost(message, optional, tag = "4")]
+    pub asset_id: ::core::option::Option<super::super::super::asset::v1::AssetId>,
+    /// Value entering the shielded pool.
+    #[prost(uint64, tag = "5")]
+    pub pub_in: u64,
+    /// Value leaving the shielded pool.
+    #[prost(uint64, tag = "6")]
+    pub pub_out: u64,
+}
+impl ::prost::Name for TransferBody {
+    const NAME: &'static str = "TransferBody";
+    const PACKAGE: &'static str = "penumbra.core.component.shielded_pool.v1";
+    fn full_name() -> ::prost::alloc::string::String {
+        "penumbra.core.component.shielded_pool.v1.TransferBody".into()
+    }
+    fn type_url() -> ::prost::alloc::string::String {
+        "/penumbra.core.component.shielded_pool.v1.TransferBody".into()
+    }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct TransferOutput {
+    /// The note commitment.
+    #[prost(bytes = "vec", tag = "1")]
+    pub commitment: ::prost::alloc::vec::Vec<u8>,
+    /// The encrypted note: KEM ciphertext, payload, and sender copy.
+    #[prost(bytes = "vec", tag = "2")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+}
+impl ::prost::Name for TransferOutput {
+    const NAME: &'static str = "TransferOutput";
+    const PACKAGE: &'static str = "penumbra.core.component.shielded_pool.v1";
+    fn full_name() -> ::prost::alloc::string::String {
+        "penumbra.core.component.shielded_pool.v1.TransferOutput".into()
+    }
+    fn type_url() -> ::prost::alloc::string::String {
+        "/penumbra.core.component.shielded_pool.v1.TransferOutput".into()
+    }
+}
 /// The parameters which control how the FMD parameters evolve over time.
 #[derive(Clone, Copy, PartialEq, ::prost::Message)]
 pub struct FmdMetaParameters {

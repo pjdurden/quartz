@@ -24,6 +24,9 @@ impl serde::Serialize for Action {
                 action::Action::SwapClaim(v) => {
                     struct_ser.serialize_field("swapClaim", v)?;
                 }
+                action::Action::Transfer(v) => {
+                    struct_ser.serialize_field("transfer", v)?;
+                }
                 action::Action::ValidatorDefinition(v) => {
                     struct_ser.serialize_field("validatorDefinition", v)?;
                 }
@@ -107,6 +110,7 @@ impl<'de> serde::Deserialize<'de> for Action {
             "swap",
             "swap_claim",
             "swapClaim",
+            "transfer",
             "validator_definition",
             "validatorDefinition",
             "ibc_relay_action",
@@ -157,6 +161,7 @@ impl<'de> serde::Deserialize<'de> for Action {
             Output,
             Swap,
             SwapClaim,
+            Transfer,
             ValidatorDefinition,
             IbcRelayAction,
             ProposalSubmit,
@@ -205,6 +210,7 @@ impl<'de> serde::Deserialize<'de> for Action {
                             "output" => Ok(GeneratedField::Output),
                             "swap" => Ok(GeneratedField::Swap),
                             "swapClaim" | "swap_claim" => Ok(GeneratedField::SwapClaim),
+                            "transfer" => Ok(GeneratedField::Transfer),
                             "validatorDefinition" | "validator_definition" => Ok(GeneratedField::ValidatorDefinition),
                             "ibcRelayAction" | "ibc_relay_action" => Ok(GeneratedField::IbcRelayAction),
                             "proposalSubmit" | "proposal_submit" => Ok(GeneratedField::ProposalSubmit),
@@ -275,6 +281,13 @@ impl<'de> serde::Deserialize<'de> for Action {
                                 return Err(serde::de::Error::duplicate_field("swapClaim"));
                             }
                             action__ = map_.next_value::<::std::option::Option<_>>()?.map(action::Action::SwapClaim)
+;
+                        }
+                        GeneratedField::Transfer => {
+                            if action__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("transfer"));
+                            }
+                            action__ = map_.next_value::<::std::option::Option<_>>()?.map(action::Action::Transfer)
 ;
                         }
                         GeneratedField::ValidatorDefinition => {

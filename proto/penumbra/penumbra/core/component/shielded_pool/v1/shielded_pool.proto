@@ -29,6 +29,37 @@ message GenesisContent {
   repeated Allocation allocations = 3;
 }
 
+// A private movement of one asset: two notes are consumed, two are created,
+// and a public amount enters or leaves the shielded pool.
+message Transfer {
+  TransferBody body = 1;
+  // The zero-knowledge proof. Not covered by the transaction's effect hash;
+  // the proof itself is bound to that hash.
+  bytes proof = 2;
+}
+
+message TransferBody {
+  // A past root of the note commitment tree.
+  bytes anchor = 1;
+  // The nullifiers of the two consumed notes (exactly two).
+  repeated bytes nullifiers = 2;
+  // The two created notes (exactly two).
+  repeated TransferOutput outputs = 3;
+  // The asset of all four notes.
+  asset.v1.AssetId asset_id = 4;
+  // Value entering the shielded pool.
+  uint64 pub_in = 5;
+  // Value leaving the shielded pool.
+  uint64 pub_out = 6;
+}
+
+message TransferOutput {
+  // The note commitment.
+  bytes commitment = 1;
+  // The encrypted note: KEM ciphertext, payload, and sender copy.
+  bytes ciphertext = 2;
+}
+
 // The parameters which control how the FMD parameters evolve over time.
 message FmdMetaParameters {
   // A sliding window algorithm for updating the parameters.

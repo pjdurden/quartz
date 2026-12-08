@@ -139,7 +139,7 @@ impl ::prost::Name for DetectionData {
 pub struct Action {
     #[prost(
         oneof = "action::Action",
-        tags = "1, 2, 3, 4, 16, 17, 18, 19, 20, 21, 22, 30, 31, 32, 34, 40, 41, 42, 50, 51, 52, 53, 54, 55, 70, 200"
+        tags = "1, 2, 3, 4, 5, 16, 17, 18, 19, 20, 21, 22, 30, 31, 32, 34, 40, 41, 42, 50, 51, 52, 53, 54, 55, 70, 200"
     )]
     pub action: ::core::option::Option<action::Action>,
 }
@@ -156,6 +156,8 @@ pub mod action {
         Swap(super::super::super::component::dex::v1::Swap),
         #[prost(message, tag = "4")]
         SwapClaim(super::super::super::component::dex::v1::SwapClaim),
+        #[prost(message, tag = "5")]
+        Transfer(super::super::super::component::shielded_pool::v1::Transfer),
         #[prost(message, tag = "16")]
         ValidatorDefinition(
             super::super::super::component::stake::v1::ValidatorDefinition,

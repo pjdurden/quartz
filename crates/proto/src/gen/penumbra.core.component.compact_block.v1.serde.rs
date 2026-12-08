@@ -758,6 +758,9 @@ impl serde::Serialize for StatePayload {
                 state_payload::StatePayload::Swap(v) => {
                     struct_ser.serialize_field("swap", v)?;
                 }
+                state_payload::StatePayload::Output(v) => {
+                    struct_ser.serialize_field("output", v)?;
+                }
             }
         }
         struct_ser.end()
@@ -775,6 +778,7 @@ impl<'de> serde::Deserialize<'de> for StatePayload {
             "rolledUp",
             "note",
             "swap",
+            "output",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -783,6 +787,7 @@ impl<'de> serde::Deserialize<'de> for StatePayload {
             RolledUp,
             Note,
             Swap,
+            Output,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -809,6 +814,7 @@ impl<'de> serde::Deserialize<'de> for StatePayload {
                             "rolledUp" | "rolled_up" => Ok(GeneratedField::RolledUp),
                             "note" => Ok(GeneratedField::Note),
                             "swap" => Ok(GeneratedField::Swap),
+                            "output" => Ok(GeneratedField::Output),
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -857,6 +863,13 @@ impl<'de> serde::Deserialize<'de> for StatePayload {
                                 return Err(serde::de::Error::duplicate_field("swap"));
                             }
                             state_payload__ = map_.next_value::<::std::option::Option<_>>()?.map(state_payload::StatePayload::Swap)
+;
+                        }
+                        GeneratedField::Output => {
+                            if state_payload__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("output"));
+                            }
+                            state_payload__ = map_.next_value::<::std::option::Option<_>>()?.map(state_payload::StatePayload::Output)
 ;
                         }
                         GeneratedField::__SkipField__ => {
@@ -966,6 +979,144 @@ impl<'de> serde::Deserialize<'de> for state_payload::Note {
             }
         }
         deserializer.deserialize_struct("penumbra.core.component.compact_block.v1.StatePayload.Note", FIELDS, GeneratedVisitor)
+    }
+}
+impl serde::Serialize for state_payload::Output {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0;
+        if !self.commitment.is_empty() {
+            len += 1;
+        }
+        if !self.ciphertext.is_empty() {
+            len += 1;
+        }
+        if self.asset_id.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer.serialize_struct("penumbra.core.component.compact_block.v1.StatePayload.Output", len)?;
+        if !self.commitment.is_empty() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser.serialize_field("commitment", pbjson::private::base64::encode(&self.commitment).as_str())?;
+        }
+        if !self.ciphertext.is_empty() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser.serialize_field("ciphertext", pbjson::private::base64::encode(&self.ciphertext).as_str())?;
+        }
+        if let Some(v) = self.asset_id.as_ref() {
+            struct_ser.serialize_field("assetId", v)?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for state_payload::Output {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "commitment",
+            "ciphertext",
+            "asset_id",
+            "assetId",
+        ];
+
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            Commitment,
+            Ciphertext,
+            AssetId,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+
+                    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", &FIELDS)
+                    }
+
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(self, value: &str) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "commitment" => Ok(GeneratedField::Commitment),
+                            "ciphertext" => Ok(GeneratedField::Ciphertext),
+                            "assetId" | "asset_id" => Ok(GeneratedField::AssetId),
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = state_payload::Output;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("struct penumbra.core.component.compact_block.v1.StatePayload.Output")
+            }
+
+            fn visit_map<V>(self, mut map_: V) -> std::result::Result<state_payload::Output, V::Error>
+                where
+                    V: serde::de::MapAccess<'de>,
+            {
+                let mut commitment__ = None;
+                let mut ciphertext__ = None;
+                let mut asset_id__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::Commitment => {
+                            if commitment__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("commitment"));
+                            }
+                            commitment__ = 
+                                Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
+                            ;
+                        }
+                        GeneratedField::Ciphertext => {
+                            if ciphertext__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("ciphertext"));
+                            }
+                            ciphertext__ = 
+                                Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
+                            ;
+                        }
+                        GeneratedField::AssetId => {
+                            if asset_id__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("assetId"));
+                            }
+                            asset_id__ = map_.next_value()?;
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(state_payload::Output {
+                    commitment: commitment__.unwrap_or_default(),
+                    ciphertext: ciphertext__.unwrap_or_default(),
+                    asset_id: asset_id__,
+                })
+            }
+        }
+        deserializer.deserialize_struct("penumbra.core.component.compact_block.v1.StatePayload.Output", FIELDS, GeneratedVisitor)
     }
 }
 impl serde::Serialize for state_payload::RolledUp {

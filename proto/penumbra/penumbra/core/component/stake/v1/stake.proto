@@ -35,6 +35,9 @@ message Validator {
   uint32 sequence_number = 7;
   // The validator's governance key.
   keys.v1.GovernanceKey governance_key = 9;
+  // The validator's ML-DSA-65 identity verification key. The identity key is
+  // the hash of this key.
+  bytes identity_verification_key = 10;
 }
 
 // For storing the list of keys of known validators.
@@ -189,6 +192,8 @@ message UndelegateClaimBody {
   asset.v1.BalanceCommitment balance_commitment = 4;
   /// The starting height of the epoch during which unbonding began.
   uint64 unbonding_start_height = 5;
+  // The amount of unbonding tokens claimed.
+  num.v1.Amount unbonding_amount = 6;
 }
 
 message UndelegateClaimPlan {

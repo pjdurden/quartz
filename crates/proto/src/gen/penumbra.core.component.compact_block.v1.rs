@@ -63,7 +63,7 @@ pub struct StatePayload {
     #[prost(message, optional, tag = "1")]
     pub source: ::core::option::Option<super::super::sct::v1::CommitmentSource>,
     /// The state payload itself.
-    #[prost(oneof = "state_payload::StatePayload", tags = "2, 3, 4")]
+    #[prost(oneof = "state_payload::StatePayload", tags = "2, 3, 4, 5")]
     pub state_payload: ::core::option::Option<state_payload::StatePayload>,
 }
 /// Nested message and enum types in `StatePayload`.
@@ -117,6 +117,28 @@ pub mod state_payload {
             "/penumbra.core.component.compact_block.v1.StatePayload.Swap".into()
         }
     }
+    /// A transfer output: commitment, encrypted note, and the public asset.
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Output {
+        #[prost(bytes = "vec", tag = "1")]
+        pub commitment: ::prost::alloc::vec::Vec<u8>,
+        #[prost(bytes = "vec", tag = "2")]
+        pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+        #[prost(message, optional, tag = "3")]
+        pub asset_id: ::core::option::Option<
+            super::super::super::super::asset::v1::AssetId,
+        >,
+    }
+    impl ::prost::Name for Output {
+        const NAME: &'static str = "Output";
+        const PACKAGE: &'static str = "penumbra.core.component.compact_block.v1";
+        fn full_name() -> ::prost::alloc::string::String {
+            "penumbra.core.component.compact_block.v1.StatePayload.Output".into()
+        }
+        fn type_url() -> ::prost::alloc::string::String {
+            "/penumbra.core.component.compact_block.v1.StatePayload.Output".into()
+        }
+    }
     /// The state payload itself.
     #[derive(Clone, PartialEq, ::prost::Oneof)]
     pub enum StatePayload {
@@ -126,6 +148,8 @@ pub mod state_payload {
         Note(Note),
         #[prost(message, tag = "4")]
         Swap(Swap),
+        #[prost(message, tag = "5")]
+        Output(Output),
     }
 }
 impl ::prost::Name for StatePayload {

@@ -51,6 +51,10 @@ pub struct Validator {
     pub governance_key: ::core::option::Option<
         super::super::super::keys::v1::GovernanceKey,
     >,
+    /// The validator's ML-DSA-65 identity verification key. The identity key is
+    /// the hash of this key.
+    #[prost(bytes = "vec", tag = "10")]
+    pub identity_verification_key: ::prost::alloc::vec::Vec<u8>,
 }
 impl ::prost::Name for Validator {
     const NAME: &'static str = "Validator";
@@ -506,6 +510,9 @@ pub struct UndelegateClaimBody {
     /// / The starting height of the epoch during which unbonding began.
     #[prost(uint64, tag = "5")]
     pub unbonding_start_height: u64,
+    /// The amount of unbonding tokens claimed.
+    #[prost(message, optional, tag = "6")]
+    pub unbonding_amount: ::core::option::Option<super::super::super::num::v1::Amount>,
 }
 impl ::prost::Name for UndelegateClaimBody {
     const NAME: &'static str = "UndelegateClaimBody";

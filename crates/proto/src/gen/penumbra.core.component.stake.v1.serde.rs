@@ -3565,6 +3565,9 @@ impl serde::Serialize for UndelegateClaimBody {
         if self.unbonding_start_height != 0 {
             len += 1;
         }
+        if self.unbonding_amount.is_some() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("penumbra.core.component.stake.v1.UndelegateClaimBody", len)?;
         if let Some(v) = self.validator_identity.as_ref() {
             struct_ser.serialize_field("validatorIdentity", v)?;
@@ -3585,6 +3588,9 @@ impl serde::Serialize for UndelegateClaimBody {
             #[allow(clippy::needless_borrows_for_generic_args)]
             struct_ser.serialize_field("unbondingStartHeight", ToString::to_string(&self.unbonding_start_height).as_str())?;
         }
+        if let Some(v) = self.unbonding_amount.as_ref() {
+            struct_ser.serialize_field("unbondingAmount", v)?;
+        }
         struct_ser.end()
     }
 }
@@ -3604,6 +3610,8 @@ impl<'de> serde::Deserialize<'de> for UndelegateClaimBody {
             "balanceCommitment",
             "unbonding_start_height",
             "unbondingStartHeight",
+            "unbonding_amount",
+            "unbondingAmount",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -3613,6 +3621,7 @@ impl<'de> serde::Deserialize<'de> for UndelegateClaimBody {
             Penalty,
             BalanceCommitment,
             UnbondingStartHeight,
+            UnbondingAmount,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -3640,6 +3649,7 @@ impl<'de> serde::Deserialize<'de> for UndelegateClaimBody {
                             "penalty" => Ok(GeneratedField::Penalty),
                             "balanceCommitment" | "balance_commitment" => Ok(GeneratedField::BalanceCommitment),
                             "unbondingStartHeight" | "unbonding_start_height" => Ok(GeneratedField::UnbondingStartHeight),
+                            "unbondingAmount" | "unbonding_amount" => Ok(GeneratedField::UnbondingAmount),
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -3664,6 +3674,7 @@ impl<'de> serde::Deserialize<'de> for UndelegateClaimBody {
                 let mut penalty__ = None;
                 let mut balance_commitment__ = None;
                 let mut unbonding_start_height__ = None;
+                let mut unbonding_amount__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::ValidatorIdentity => {
@@ -3700,6 +3711,12 @@ impl<'de> serde::Deserialize<'de> for UndelegateClaimBody {
                                 Some(map_.next_value::<::pbjson::private::NumberDeserialize<_>>()?.0)
                             ;
                         }
+                        GeneratedField::UnbondingAmount => {
+                            if unbonding_amount__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("unbondingAmount"));
+                            }
+                            unbonding_amount__ = map_.next_value()?;
+                        }
                         GeneratedField::__SkipField__ => {
                             let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                         }
@@ -3711,6 +3728,7 @@ impl<'de> serde::Deserialize<'de> for UndelegateClaimBody {
                     penalty: penalty__,
                     balance_commitment: balance_commitment__,
                     unbonding_start_height: unbonding_start_height__.unwrap_or_default(),
+                    unbonding_amount: unbonding_amount__,
                 })
             }
         }
@@ -4134,6 +4152,9 @@ impl serde::Serialize for Validator {
         if self.governance_key.is_some() {
             len += 1;
         }
+        if !self.identity_verification_key.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("penumbra.core.component.stake.v1.Validator", len)?;
         if let Some(v) = self.identity_key.as_ref() {
             struct_ser.serialize_field("identityKey", v)?;
@@ -4164,6 +4185,11 @@ impl serde::Serialize for Validator {
         if let Some(v) = self.governance_key.as_ref() {
             struct_ser.serialize_field("governanceKey", v)?;
         }
+        if !self.identity_verification_key.is_empty() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser.serialize_field("identityVerificationKey", pbjson::private::base64::encode(&self.identity_verification_key).as_str())?;
+        }
         struct_ser.end()
     }
 }
@@ -4188,6 +4214,8 @@ impl<'de> serde::Deserialize<'de> for Validator {
             "sequenceNumber",
             "governance_key",
             "governanceKey",
+            "identity_verification_key",
+            "identityVerificationKey",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -4201,6 +4229,7 @@ impl<'de> serde::Deserialize<'de> for Validator {
             FundingStreams,
             SequenceNumber,
             GovernanceKey,
+            IdentityVerificationKey,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -4232,6 +4261,7 @@ impl<'de> serde::Deserialize<'de> for Validator {
                             "fundingStreams" | "funding_streams" => Ok(GeneratedField::FundingStreams),
                             "sequenceNumber" | "sequence_number" => Ok(GeneratedField::SequenceNumber),
                             "governanceKey" | "governance_key" => Ok(GeneratedField::GovernanceKey),
+                            "identityVerificationKey" | "identity_verification_key" => Ok(GeneratedField::IdentityVerificationKey),
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -4260,6 +4290,7 @@ impl<'de> serde::Deserialize<'de> for Validator {
                 let mut funding_streams__ = None;
                 let mut sequence_number__ = None;
                 let mut governance_key__ = None;
+                let mut identity_verification_key__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::IdentityKey => {
@@ -4320,6 +4351,14 @@ impl<'de> serde::Deserialize<'de> for Validator {
                             }
                             governance_key__ = map_.next_value()?;
                         }
+                        GeneratedField::IdentityVerificationKey => {
+                            if identity_verification_key__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("identityVerificationKey"));
+                            }
+                            identity_verification_key__ = 
+                                Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
+                            ;
+                        }
                         GeneratedField::__SkipField__ => {
                             let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                         }
@@ -4335,6 +4374,7 @@ impl<'de> serde::Deserialize<'de> for Validator {
                     funding_streams: funding_streams__.unwrap_or_default(),
                     sequence_number: sequence_number__.unwrap_or_default(),
                     governance_key: governance_key__,
+                    identity_verification_key: identity_verification_key__.unwrap_or_default(),
                 })
             }
         }
