@@ -346,6 +346,11 @@ impl UnprovenTransfer {
         Ok(Self { body, witness })
     }
 
+    /// The transfer with an empty proof, for computing effect hashes.
+    pub fn unproven(&self) -> Transfer {
+        Transfer { body: self.body.clone(), proof: TransferProof(Vec::new()) }
+    }
+
     /// Proves the transfer for a transaction with the given effect hash.
     pub fn prove(self, effect_hash: &EffectHash) -> anyhow::Result<Transfer> {
         let public = self.body.public(effect_hash.binding());
