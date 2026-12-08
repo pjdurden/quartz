@@ -121,8 +121,9 @@ ships at tag `v0.37.18`; it and the P2P/block protocol versions are unchanged).
 
 ## Known limitations
 
-- The Rust application must mirror field 4 in its `PublicKey` protobuf type
-  and produce mldsa65 keys in genesis and validator updates.
+- The application has to use the same `PublicKey` field 4 and produce mldsa65
+  keys in genesis and validator updates. Quartz does (`vendor/tendermint`,
+  `vendor/tendermint-proto`).
 - Light client attack evidence contains a commit and a validator set, roughly
   5.4 kB per validator (estimate, not measured). With the default
   `evidence.max_bytes` of 1 MB and the 1 MB evidence message limit it stops
