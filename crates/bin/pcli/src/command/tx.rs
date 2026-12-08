@@ -39,7 +39,6 @@ use penumbra_sdk_wallet::plan::{self, Planner};
 
 use crate::App;
 
-
 #[derive(Debug, Parser)]
 pub struct TxCmdWithOptions {
     /// If present, a file to save the transaction to instead of broadcasting it

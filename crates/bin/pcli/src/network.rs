@@ -4,8 +4,7 @@ use futures::{FutureExt, TryStreamExt};
 use penumbra_sdk_proto::{
     custody::v1::AuthorizeValidatorDefinitionRequest,
     util::tendermint_proxy::v1::tendermint_proxy_service_client::TendermintProxyServiceClient,
-    view::v1::broadcast_transaction_response::Status as BroadcastStatus,
-    DomainType,
+    view::v1::broadcast_transaction_response::Status as BroadcastStatus, DomainType,
 };
 use penumbra_sdk_stake::validator::Validator;
 use penumbra_sdk_transaction::{txhash::TransactionId, Transaction, TransactionPlan};

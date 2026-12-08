@@ -1,11 +1,7 @@
 use anyhow::Result;
 use penumbra_sdk_custody::threshold::Terminal;
 
-use crate::{
-    config::CustodyConfig,
-    terminal::ActualTerminal,
-    App,
-};
+use crate::{config::CustodyConfig, terminal::ActualTerminal, App};
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ThresholdCmd {
@@ -32,11 +28,8 @@ impl ThresholdCmd {
         };
         match self {
             ThresholdCmd::Sign => {
-                penumbra_sdk_custody::threshold::follow(
-                    config.as_ref(),
-                    &ActualTerminal::default(),
-                )
-                .await
+                penumbra_sdk_custody::threshold::follow(config.as_ref(), &ActualTerminal::default())
+                    .await
             }
         }
     }
