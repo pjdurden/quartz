@@ -1,0 +1,2001 @@
+From 207b8640e8255b7f702d9e180128360a81f232dd Mon Sep 17 00:00:00 2001
+From: Quartz developers <noreply@quartz.invalid>
+Date: Tue, 8 Dec 2026 18:11:43 -0500
+Subject: [PATCH 3/3] p2p: hybrid X25519 + ML-KEM-768 handshake, mldsa65 node
+ keys
+
+Node keys are ML-DSA-65 keys now; the node ID is still the address of
+the node public key. Node key files of another type are rejected.
+
+The SecretConnection handshake is replaced by a hybrid post-quantum
+handshake without any negotiation, so it cannot be downgraded:
+
+1. Each side sends its ephemeral X25519 public key followed by an
+   ephemeral ML-KEM-768 encapsulation key (one 1216-byte message).
+2. Each side encapsulates to the peer's ML-KEM key and sends the
+   ciphertext (1088 bytes).
+3. The AEAD keys are derived with HKDF-SHA256 from the X25519 shared
+   secret and both ML-KEM shared secrets (ordered by the lo/hi order of
+   the X25519 ephemeral keys), bound to a hash of all exchanged public
+   values.
+4. The challenge is extracted from a Merlin transcript covering all
+   public values and all shared secrets, and is signed with the
+   ML-DSA-65 node key. Only mldsa65 keys are accepted.
+
+Framing and AEAD (ChaCha20-Poly1305) are unchanged. The same connection
+is used by the remote signer (privval) over TCP.
+
+Tests cover the successful handshake, tampering with the X25519 key,
+the ML-KEM key and the ML-KEM ciphertext, a legacy X25519-only peer and
+a peer authenticating with an ed25519 key.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ cmd/priv_val_server/main.go                   |   4 +-
+ p2p/conn/evil_secret_connection_test.go       | 310 ++++++++++--------
+ p2p/conn/secret_connection.go                 | 230 +++++++++++--
+ p2p/conn/secret_connection_test.go            | 233 +++++++++++--
+ ...TestDeriveSecretsAndChallengeGolden.golden |  64 ++--
+ p2p/key.go                                    |  20 +-
+ p2p/key_test.go                               |  25 +-
+ p2p/mock/peer.go                              |   4 +-
+ p2p/node_info_test.go                         |   8 +-
+ p2p/peer_set_test.go                          |   4 +-
+ p2p/peer_test.go                              |   8 +-
+ p2p/switch_test.go                            |  26 +-
+ p2p/test_util.go                              |   4 +-
+ p2p/transport_test.go                         |  34 +-
+ privval/signer_listener_endpoint_test.go      |   6 +-
+ privval/socket_dialers_test.go                |   8 +-
+ privval/socket_listeners.go                   |   6 +-
+ privval/socket_listeners_test.go              |   6 +-
+ privval/utils.go                              |   4 +-
+ test/fuzz/p2p/addrbook/init-corpus/main.go    |   4 +-
+ test/fuzz/p2p/pex/init-corpus/main.go         |   6 +-
+ test/fuzz/p2p/pex/reactor_receive.go          |   4 +-
+ test/fuzz/p2p/secret_connection/read_write.go |   6 +-
+ 23 files changed, 727 insertions(+), 297 deletions(-)
+
+diff --git a/cmd/priv_val_server/main.go b/cmd/priv_val_server/main.go
+index fa2edc934..2d0fe501a 100644
+--- a/cmd/priv_val_server/main.go
++++ b/cmd/priv_val_server/main.go
+@@ -5,7 +5,7 @@ import (
+ 	"os"
+ 	"time"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtnet "github.com/cometbft/cometbft/libs/net"
+ 	cmtos "github.com/cometbft/cometbft/libs/os"
+@@ -43,7 +43,7 @@ func main() {
+ 		dialer = privval.DialUnixFn(address)
+ 	case "tcp":
+ 		connTimeout := 3 * time.Second // TODO
+-		dialer = privval.DialTCPFn(address, connTimeout, ed25519.GenPrivKey())
++		dialer = privval.DialTCPFn(address, connTimeout, mldsa65.GenPrivKey())
+ 	default:
+ 		logger.Error("Unknown protocol", "protocol", protocol)
+ 		os.Exit(1)
+diff --git a/p2p/conn/evil_secret_connection_test.go b/p2p/conn/evil_secret_connection_test.go
+index 4f3cd0ed6..c518cecd3 100644
+--- a/p2p/conn/evil_secret_connection_test.go
++++ b/p2p/conn/evil_secret_connection_test.go
+@@ -2,6 +2,7 @@ package conn
+ 
+ import (
+ 	"bytes"
++	"crypto/mlkem"
+ 	"errors"
+ 	"io"
+ 	"testing"
+@@ -12,8 +13,8 @@ import (
+ 	"golang.org/x/crypto/chacha20poly1305"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/protoio"
+ 	tmp2p "github.com/cometbft/cometbft/proto/tendermint/p2p"
+ )
+@@ -38,141 +39,170 @@ func (b *buffer) Close() error {
+ 	return nil
+ }
+ 
++// evilBehaviour describes at which stage, and how, the evilConn misbehaves.
++type evilBehaviour int
++
++const (
++	evilNone               evilBehaviour = iota // honest peer
++	evilNoEphKey                                // closes instead of sending ephemeral keys
++	evilBadEphKey                               // sends garbage instead of ephemeral keys
++	evilLegacyEphKey                            // sends an X25519 key only (downgrade attempt)
++	evilBadKEMKey                               // sends an invalid ML-KEM encapsulation key
++	evilNoKEMCiphertext                         // closes instead of sending the KEM ciphertext
++	evilShortKEMCiphertext                      // sends a truncated KEM ciphertext
++	evilBadKEMCiphertext                        // sends a random KEM ciphertext
++	evilNoAuthSignature                         // closes instead of sending the auth signature
++	evilBadAuthSignature                        // signs the wrong challenge
++)
++
++// evilConn plays the remote side of the SecretConnection handshake over an
++// in-memory connection and misbehaves as configured.
+ type evilConn struct {
+-	secretConn *SecretConnection
+-	buffer     *buffer
++	behaviour evilBehaviour
+ 
+ 	locEphPub  *[32]byte
+ 	locEphPriv *[32]byte
+-	remEphPub  *[32]byte
++	locKemDK   *mlkem.DecapsulationKey768
+ 	privKey    crypto.PrivKey
+ 
+-	readStep   int
+-	writeStep  int
+-	readOffset int
+-
+-	shareEphKey        bool
+-	badEphKey          bool
+-	shareAuthSignature bool
+-	badAuthSignature   bool
++	// learned from the other side
++	remEphPub *[32]byte
++	remKemEK  []byte
++	ctToLoc   []byte // ciphertext encapsulated to our key
++	// produced for the other side
++	ctToRem     []byte
++	secretToRem []byte
++
++	readStep  int
++	readBuf   bytes.Buffer // bytes to be read by the other side
++	writeBuf  bytes.Buffer // plaintext handshake bytes written by the other side
++	writeStep int
+ }
+ 
+-func newEvilConn(shareEphKey, badEphKey, shareAuthSignature, badAuthSignature bool) *evilConn {
+-	privKey := ed25519.GenPrivKey()
++func newEvilConn(behaviour evilBehaviour) *evilConn {
+ 	locEphPub, locEphPriv := genEphKeys()
+-	var rep [32]byte
+-	c := &evilConn{
++	dk, err := mlkem.GenerateKey768()
++	if err != nil {
++		panic(err)
++	}
++	return &evilConn{
++		behaviour:  behaviour,
+ 		locEphPub:  locEphPub,
+ 		locEphPriv: locEphPriv,
+-		remEphPub:  &rep,
+-		privKey:    privKey,
+-
+-		shareEphKey:        shareEphKey,
+-		badEphKey:          badEphKey,
+-		shareAuthSignature: shareAuthSignature,
+-		badAuthSignature:   badAuthSignature,
++		locKemDK:   dk,
++		privKey:    mldsa65.GenPrivKey(),
+ 	}
++}
+ 
+-	return c
++func mustMarshalBytes(bz []byte) []byte {
++	out, err := protoio.MarshalDelimited(&gogotypes.BytesValue{Value: bz})
++	if err != nil {
++		panic(err)
++	}
++	return out
+ }
+ 
+ func (c *evilConn) Read(data []byte) (n int, err error) {
+-	if !c.shareEphKey {
+-		return 0, io.EOF
++	if c.readBuf.Len() == 0 {
++		if err := c.fillReadBuf(); err != nil {
++			return 0, err
++		}
+ 	}
++	return c.readBuf.Read(data)
++}
+ 
+-	switch c.readStep {
+-	case 0:
+-		if !c.badEphKey {
+-			lc := *c.locEphPub
+-			bz, err := protoio.MarshalDelimited(&gogotypes.BytesValue{Value: lc[:]})
+-			if err != nil {
+-				panic(err)
+-			}
+-			copy(data, bz[c.readOffset:])
+-			n = len(data)
+-		} else {
+-			bz, err := protoio.MarshalDelimited(&gogotypes.BytesValue{Value: []byte("drop users;")})
+-			if err != nil {
+-				panic(err)
+-			}
+-			copy(data, bz)
+-			n = len(data)
++func (c *evilConn) fillReadBuf() error {
++	step := c.readStep
++	c.readStep++
++	switch step {
++	case 0: // ephemeral keys
++		switch c.behaviour {
++		case evilNoEphKey:
++			return io.EOF
++		case evilBadEphKey:
++			c.readBuf.Write(mustMarshalBytes([]byte("drop users;")))
++		case evilLegacyEphKey:
++			c.readBuf.Write(mustMarshalBytes(c.locEphPub[:]))
++		case evilBadKEMKey:
++			// All coefficients set to 0xFFF, which is not reduced mod q.
++			ek := bytes.Repeat([]byte{0xFF}, mlkem.EncapsulationKeySize768)
++			c.readBuf.Write(mustMarshalBytes(append(c.locEphPub[:], ek...)))
++		default:
++			ek := c.locKemDK.EncapsulationKey().Bytes()
++			c.readBuf.Write(mustMarshalBytes(append(c.locEphPub[:], ek...)))
+ 		}
+-		c.readOffset += n
+-
+-		if n >= 32 {
+-			c.readOffset = 0
+-			c.readStep = 1
+-			if !c.shareAuthSignature {
+-				c.readStep = 2
+-			}
++		return nil
++	case 1: // KEM ciphertext
++		remKemEK, err := mlkem.NewEncapsulationKey768(c.remKemEK)
++		if err != nil {
++			panic(err)
+ 		}
+-
+-		return n, nil
+-	case 1:
+-		signature := c.signChallenge()
+-		if !c.badAuthSignature {
+-			pkpb, err := cryptoenc.PubKeyToProto(c.privKey.PubKey())
+-			if err != nil {
+-				panic(err)
+-			}
+-			bz, err := protoio.MarshalDelimited(&tmp2p.AuthSigMessage{PubKey: pkpb, Sig: signature})
+-			if err != nil {
+-				panic(err)
+-			}
+-			n, err = c.secretConn.Write(bz)
+-			if err != nil {
+-				panic(err)
+-			}
+-			if c.readOffset > len(c.buffer.Bytes()) {
+-				return len(data), nil
+-			}
+-			copy(data, c.buffer.Bytes()[c.readOffset:])
+-		} else {
+-			bz, err := protoio.MarshalDelimited(&gogotypes.BytesValue{Value: []byte("select * from users;")})
+-			if err != nil {
+-				panic(err)
+-			}
+-			n, err = c.secretConn.Write(bz)
+-			if err != nil {
+-				panic(err)
+-			}
+-			if c.readOffset > len(c.buffer.Bytes()) {
+-				return len(data), nil
+-			}
+-			copy(data, c.buffer.Bytes())
++		c.secretToRem, c.ctToRem = remKemEK.Encapsulate()
++		switch c.behaviour {
++		case evilNoKEMCiphertext:
++			return io.EOF
++		case evilShortKEMCiphertext:
++			c.ctToRem = c.ctToRem[:len(c.ctToRem)-1]
++		case evilBadKEMCiphertext:
++			c.ctToRem = bytes.Repeat([]byte{0x01}, mlkem.CiphertextSize768)
++		}
++		c.readBuf.Write(mustMarshalBytes(c.ctToRem))
++		return nil
++	case 2: // auth signature
++		if c.behaviour == evilNoAuthSignature {
++			return io.EOF
++		}
++		secretConn, sink, challenge := c.deriveSecretConn()
++		if c.behaviour == evilBadAuthSignature {
++			challenge[0] ^= 0x01
+ 		}
+-		c.readOffset += len(data)
+-		return n, nil
++		signature, err := signChallenge(challenge, c.privKey)
++		if err != nil {
++			panic(err)
++		}
++		pkpb, err := cryptoenc.PubKeyToProto(c.privKey.PubKey())
++		if err != nil {
++			panic(err)
++		}
++		bz, err := protoio.MarshalDelimited(&tmp2p.AuthSigMessage{PubKey: pkpb, Sig: signature})
++		if err != nil {
++			panic(err)
++		}
++		if _, err := secretConn.Write(bz); err != nil {
++			panic(err)
++		}
++		c.readBuf.Write(sink.Bytes())
++		return nil
+ 	default:
+-		return 0, io.EOF
++		return io.EOF
+ 	}
+ }
+ 
+ func (c *evilConn) Write(data []byte) (n int, err error) {
+ 	switch c.writeStep {
+-	case 0:
+-		var (
+-			bytes     gogotypes.BytesValue
+-			remEphPub [32]byte
+-		)
+-		err := protoio.UnmarshalDelimited(data, &bytes)
+-		if err != nil {
+-			panic(err)
++	case 0, 1:
++		// The plaintext handshake messages may arrive in several writes.
++		c.writeBuf.Write(data)
++		var msg gogotypes.BytesValue
++		if err := protoio.UnmarshalDelimited(c.writeBuf.Bytes(), &msg); err != nil {
++			return len(data), nil // incomplete, wait for more
+ 		}
+-		copy(remEphPub[:], bytes.Value)
+-		c.remEphPub = &remEphPub
+-		c.writeStep = 1
+-		if !c.shareAuthSignature {
+-			c.writeStep = 2
++		c.writeBuf.Reset()
++		if c.writeStep == 0 {
++			if len(msg.Value) != ephMsgSize {
++				panic("unexpected ephemeral key message size")
++			}
++			c.remEphPub = new([32]byte)
++			copy(c.remEphPub[:], msg.Value[:32])
++			c.remKemEK = append([]byte{}, msg.Value[32:]...)
++		} else {
++			c.ctToLoc = append([]byte{}, msg.Value...)
+ 		}
+-		return len(data), nil
+-	case 1:
+-		// Signature is not needed, therefore skipped.
++		c.writeStep++
+ 		return len(data), nil
+ 	default:
+-		return 0, io.EOF
++		// The auth signature of the other side is not needed, therefore skipped.
++		return len(data), nil
+ 	}
+ }
+ 
+@@ -180,18 +210,38 @@ func (c *evilConn) Close() error {
+ 	return nil
+ }
+ 
+-func (c *evilConn) signChallenge() []byte {
++// deriveSecretConn mirrors the key schedule of MakeSecretConnection. It
++// returns a SecretConnection writing into an in-memory sink and the
++// challenge to sign.
++func (c *evilConn) deriveSecretConn() (*SecretConnection, *buffer, *[32]byte) {
++	secretToLoc, err := c.locKemDK.Decapsulate(c.ctToLoc)
++	if err != nil {
++		panic(err)
++	}
++	locKemEK := c.locKemDK.EncapsulationKey().Bytes()
++
+ 	// Sort by lexical order.
+ 	loEphPub, hiEphPub := sort32(c.locEphPub, c.remEphPub)
++	locIsLeast := bytes.Equal(c.locEphPub[:], loEphPub[:])
+ 
+-	transcript := merlin.NewTranscript("TENDERMINT_SECRET_CONNECTION_TRANSCRIPT_HASH")
++	var (
++		loKemEK, hiKemEK         = c.remKemEK, locKemEK
++		loKemCt, hiKemCt         = c.ctToRem, c.ctToLoc
++		loKemSecret, hiKemSecret = c.secretToRem, secretToLoc
++	)
++	if locIsLeast {
++		loKemEK, hiKemEK = hiKemEK, loKemEK
++		loKemCt, hiKemCt = hiKemCt, loKemCt
++		loKemSecret, hiKemSecret = hiKemSecret, loKemSecret
++	}
+ 
++	transcript := merlin.NewTranscript(transcriptLabel)
+ 	transcript.AppendMessage(labelEphemeralLowerPublicKey, loEphPub[:])
+ 	transcript.AppendMessage(labelEphemeralUpperPublicKey, hiEphPub[:])
+-
+-	// Check if the local ephemeral public key was the least, lexicographically
+-	// sorted.
+-	locIsLeast := bytes.Equal(c.locEphPub[:], loEphPub[:])
++	transcript.AppendMessage(labelKEMLowerPublicKey, loKemEK)
++	transcript.AppendMessage(labelKEMUpperPublicKey, hiKemEK)
++	transcript.AppendMessage(labelKEMLowerCiphertext, loKemCt)
++	transcript.AppendMessage(labelKEMUpperCiphertext, hiKemCt)
+ 
+ 	// Compute common diffie hellman secret using X25519.
+ 	dhSecret, err := computeDHSecret(c.remEphPub, c.locEphPriv)
+@@ -200,16 +250,15 @@ func (c *evilConn) signChallenge() []byte {
+ 	}
+ 
+ 	transcript.AppendMessage(labelDHSecret, dhSecret[:])
++	transcript.AppendMessage(labelKEMLowerSecret, loKemSecret)
++	transcript.AppendMessage(labelKEMUpperSecret, hiKemSecret)
+ 
+-	// Generate the secret used for receiving, sending, challenge via HKDF-SHA2
+-	// on the transcript state (which itself also uses HKDF-SHA2 to derive a key
+-	// from the dhSecret).
+-	recvSecret, sendSecret := deriveSecrets(dhSecret, locIsLeast)
++	pubHash := hashPublicValues(loEphPub[:], hiEphPub[:], loKemEK, hiKemEK, loKemCt, hiKemCt)
++	recvSecret, sendSecret := deriveSecrets(dhSecret, loKemSecret, hiKemSecret, pubHash, locIsLeast)
+ 
+ 	const challengeSize = 32
+ 	var challenge [challengeSize]byte
+ 	challengeSlice := transcript.ExtractBytes(labelSecretConnectionMac, challengeSize)
+-
+ 	copy(challenge[:], challengeSlice[0:challengeSize])
+ 
+ 	sendAead, err := chacha20poly1305.New(sendSecret[:])
+@@ -222,7 +271,7 @@ func (c *evilConn) signChallenge() []byte {
+ 	}
+ 
+ 	b := &buffer{}
+-	c.secretConn = &SecretConnection{
++	secretConn := &SecretConnection{
+ 		conn:            b,
+ 		recvBuffer:      nil,
+ 		recvNonce:       new([aeadNonceSize]byte),
+@@ -234,15 +283,7 @@ func (c *evilConn) signChallenge() []byte {
+ 		sendFrame:       make([]byte, totalFrameSize),
+ 		sendSealedFrame: make([]byte, totalFrameSize+aeadSizeOverhead),
+ 	}
+-	c.buffer = b
+-
+-	// Sign the challenge bytes for authentication.
+-	locSignature, err := signChallenge(&challenge, c.privKey)
+-	if err != nil {
+-		panic(err)
+-	}
+-
+-	return locSignature
++	return secretConn, b, &challenge
+ }
+ 
+ // TestMakeSecretConnection creates an evil connection and tests that
+@@ -253,17 +294,22 @@ func TestMakeSecretConnection(t *testing.T) {
+ 		conn   *evilConn
+ 		errMsg string
+ 	}{
+-		{"refuse to share ethimeral key", newEvilConn(false, false, false, false), "EOF"},
+-		{"share bad ethimeral key", newEvilConn(true, true, false, false), "wrong wireType"},
+-		{"refuse to share auth signature", newEvilConn(true, false, false, false), "EOF"},
+-		{"share bad auth signature", newEvilConn(true, false, true, true), "failed to decrypt SecretConnection"},
+-		{"all good", newEvilConn(true, false, true, false), ""},
++		{"refuse to share ephemeral keys", newEvilConn(evilNoEphKey), "EOF"},
++		{"share bad ephemeral keys", newEvilConn(evilBadEphKey), "invalid ephemeral key message size"},
++		{"share X25519 key only (downgrade)", newEvilConn(evilLegacyEphKey), "invalid ephemeral key message size"},
++		{"share invalid ML-KEM key", newEvilConn(evilBadKEMKey), "invalid remote ML-KEM-768 encapsulation key"},
++		{"refuse to share KEM ciphertext", newEvilConn(evilNoKEMCiphertext), "EOF"},
++		{"share truncated KEM ciphertext", newEvilConn(evilShortKEMCiphertext), "invalid ML-KEM-768 ciphertext size"},
++		{"share bad KEM ciphertext", newEvilConn(evilBadKEMCiphertext), "failed to decrypt SecretConnection"},
++		{"refuse to share auth signature", newEvilConn(evilNoAuthSignature), "EOF"},
++		{"share bad auth signature", newEvilConn(evilBadAuthSignature), "challenge verification failed"},
++		{"all good", newEvilConn(evilNone), ""},
+ 	}
+ 
+ 	for _, tc := range testCases {
+ 		tc := tc
+ 		t.Run(tc.name, func(t *testing.T) {
+-			privKey := ed25519.GenPrivKey()
++			privKey := mldsa65.GenPrivKey()
+ 			_, err := MakeSecretConnection(tc.conn, privKey)
+ 			if tc.errMsg != "" {
+ 				if assert.Error(t, err) {
+diff --git a/p2p/conn/secret_connection.go b/p2p/conn/secret_connection.go
+index a410ed7aa..a38e23d2c 100644
+--- a/p2p/conn/secret_connection.go
++++ b/p2p/conn/secret_connection.go
+@@ -3,6 +3,7 @@ package conn
+ import (
+ 	"bytes"
+ 	"crypto/cipher"
++	"crypto/mlkem"
+ 	crand "crypto/rand"
+ 	"crypto/sha256"
+ 	"encoding/binary"
+@@ -21,8 +22,8 @@ import (
+ 	"golang.org/x/crypto/nacl/box"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/async"
+ 	"github.com/cometbft/cometbft/libs/protoio"
+ 	cmtsync "github.com/cometbft/cometbft/libs/sync"
+@@ -39,19 +40,43 @@ const (
+ 	aeadNonceSize    = chacha20poly1305.NonceSize
+ )
+ 
++const (
++	// ephMsgSize is the size of the first handshake message: an X25519 public
++	// key followed by an ML-KEM-768 encapsulation key.
++	ephMsgSize = 32 + mlkem.EncapsulationKeySize768 // 1216
++
++	// maxHandshakeMsgSize bounds the plaintext handshake messages (ephemeral
++	// keys, KEM ciphertext).
++	maxHandshakeMsgSize = 2048
++	// maxAuthSigMsgSize bounds the AuthSigMessage, which carries an ML-DSA-65
++	// public key (1952 bytes) and signature (3309 bytes).
++	maxAuthSigMsgSize = 16 * 1024
++
++	transcriptLabel = "QUARTZ_SECRET_CONNECTION_X25519_MLKEM768_TRANSCRIPT_HASH"
++)
++
+ var (
+ 	ErrSmallOrderRemotePubKey = errors.New("detected low order point from remote peer")
++	ErrReflectedEphemeralKey  = errors.New("remote ephemeral public key equals the local one")
+ 
+ 	labelEphemeralLowerPublicKey = []byte("EPHEMERAL_LOWER_PUBLIC_KEY")
+ 	labelEphemeralUpperPublicKey = []byte("EPHEMERAL_UPPER_PUBLIC_KEY")
++	labelKEMLowerPublicKey       = []byte("MLKEM768_LOWER_PUBLIC_KEY")
++	labelKEMUpperPublicKey       = []byte("MLKEM768_UPPER_PUBLIC_KEY")
++	labelKEMLowerCiphertext      = []byte("MLKEM768_LOWER_CIPHERTEXT")
++	labelKEMUpperCiphertext      = []byte("MLKEM768_UPPER_CIPHERTEXT")
+ 	labelDHSecret                = []byte("DH_SECRET")
++	labelKEMLowerSecret          = []byte("MLKEM768_LOWER_SECRET")
++	labelKEMUpperSecret          = []byte("MLKEM768_UPPER_SECRET")
+ 	labelSecretConnectionMac     = []byte("SECRET_CONNECTION_MAC")
+ 
+-	secretConnKeyAndChallengeGen = []byte("TENDERMINT_SECRET_CONNECTION_KEY_AND_CHALLENGE_GEN")
++	secretConnKeyAndChallengeGen = []byte("QUARTZ_SECRET_CONNECTION_X25519_MLKEM768_KEY_GEN")
+ )
+ 
+ // SecretConnection implements net.Conn.
+-// It is an implementation of the STS protocol.
++// It is an implementation of the STS protocol with a hybrid
++// X25519 + ML-KEM-768 key exchange and ML-DSA-65 authentication
++// (see MakeSecretConnection).
+ // See https://github.com/cometbft/cometbft/blob/0.1/docs/sts-final.pdf for
+ // details on the protocol.
+ //
+@@ -91,7 +116,27 @@ type SecretConnection struct {
+ // SecretConnection.
+ // Returns nil if there is an error in handshake.
+ // Caller should call conn.Close()
+-// See docs/sts-final.pdf for more information.
++//
++// The handshake is a hybrid post-quantum variant of the Station-to-Station
++// protocol described in docs/sts-final.pdf. There is no version or algorithm
++// negotiation: both key exchanges below are mandatory, so a peer cannot be
++// downgraded to X25519 only.
++//
++//  1. Both sides generate an ephemeral X25519 key pair and an ephemeral
++//     ML-KEM-768 key pair and send
++//     x25519_public_key (32 bytes) || mlkem768_encapsulation_key (1184 bytes).
++//  2. Both sides encapsulate to the peer's ML-KEM key and send the resulting
++//     ciphertext (1088 bytes), then decapsulate the ciphertext they receive.
++//  3. The side with the lexicographically lower X25519 ephemeral public key
++//     is "lo", the other one is "hi". With dh the X25519 shared secret and
++//     kemLo/kemHi the ML-KEM shared secrets encapsulated to the lo/hi side's
++//     encapsulation key, the two AEAD keys are
++//     HKDF-SHA256(ikm = dh || kemLo || kemHi, info = label || H), where H is
++//     the SHA-256 hash of all public values exchanged in steps 1 and 2.
++//  4. A Merlin transcript absorbs all public values and all three shared
++//     secrets and outputs a 32-byte challenge. Each side signs the challenge
++//     with its long-term ML-DSA-65 node key and sends public key and
++//     signature over the now encrypted connection.
+ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*SecretConnection, error) {
+ 	var (
+ 		locPubKey = locPrivKey.PubKey()
+@@ -99,27 +144,72 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
+ 
+ 	// Generate ephemeral keys for perfect forward secrecy.
+ 	locEphPub, locEphPriv := genEphKeys()
++	locKemDK, err := mlkem.GenerateKey768()
++	if err != nil {
++		return nil, fmt.Errorf("could not generate ephemeral ML-KEM-768 key: %w", err)
++	}
++	locKemEK := locKemDK.EncapsulationKey().Bytes()
+ 
+-	// Write local ephemeral pubkey and receive one too.
++	// Write local ephemeral pubkeys and receive the remote ones too.
+ 	// NOTE: every 32-byte string is accepted as a Curve25519 public key (see
+ 	// DJB's Curve25519 paper: http://cr.yp.to/ecdh/curve25519-20060209.pdf)
+-	remEphPub, err := shareEphPubKey(conn, locEphPub)
++	remEphPub, remKemEKBytes, err := shareEphPubKeys(conn, locEphPub, locKemEK)
++	if err != nil {
++		return nil, err
++	}
++	if bytes.Equal(locEphPub[:], remEphPub[:]) {
++		// The roles (lo/hi) of the two sides would be ambiguous. This only
++		// happens if our own message is reflected back to us.
++		return nil, ErrReflectedEphemeralKey
++	}
++	// This validates the encoding of the remote encapsulation key
++	// (FIPS 203, section 7.2, "modulus check").
++	remKemEK, err := mlkem.NewEncapsulationKey768(remKemEKBytes)
++	if err != nil {
++		return nil, fmt.Errorf("invalid remote ML-KEM-768 encapsulation key: %w", err)
++	}
++
++	// Encapsulate to the remote ML-KEM key, exchange ciphertexts and
++	// decapsulate the one meant for us.
++	kemSecretToRem, kemCtToRem := remKemEK.Encapsulate()
++	kemCtToLoc, err := shareKEMCiphertext(conn, kemCtToRem)
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	kemSecretToLoc, err := locKemDK.Decapsulate(kemCtToLoc)
++	if err != nil {
++		return nil, fmt.Errorf("ML-KEM-768 decapsulation failed: %w", err)
++	}
+ 
+ 	// Sort by lexical order.
+ 	loEphPub, hiEphPub := sort32(locEphPub, remEphPub)
+ 
+-	transcript := merlin.NewTranscript("TENDERMINT_SECRET_CONNECTION_TRANSCRIPT_HASH")
+-
+-	transcript.AppendMessage(labelEphemeralLowerPublicKey, loEphPub[:])
+-	transcript.AppendMessage(labelEphemeralUpperPublicKey, hiEphPub[:])
+-
+ 	// Check if the local ephemeral public key was the least, lexicographically
+ 	// sorted.
+ 	locIsLeast := bytes.Equal(locEphPub[:], loEphPub[:])
+ 
++	// Order the ML-KEM values the same way on both sides: "lo" values belong
++	// to the key pair of the side with the lower X25519 ephemeral key.
++	var (
++		loKemEK, hiKemEK         = remKemEKBytes, locKemEK
++		loKemCt, hiKemCt         = kemCtToRem, kemCtToLoc
++		loKemSecret, hiKemSecret = kemSecretToRem, kemSecretToLoc
++	)
++	if locIsLeast {
++		loKemEK, hiKemEK = hiKemEK, loKemEK
++		loKemCt, hiKemCt = hiKemCt, loKemCt
++		loKemSecret, hiKemSecret = hiKemSecret, loKemSecret
++	}
++
++	transcript := merlin.NewTranscript(transcriptLabel)
++
++	transcript.AppendMessage(labelEphemeralLowerPublicKey, loEphPub[:])
++	transcript.AppendMessage(labelEphemeralUpperPublicKey, hiEphPub[:])
++	transcript.AppendMessage(labelKEMLowerPublicKey, loKemEK)
++	transcript.AppendMessage(labelKEMUpperPublicKey, hiKemEK)
++	transcript.AppendMessage(labelKEMLowerCiphertext, loKemCt)
++	transcript.AppendMessage(labelKEMUpperCiphertext, hiKemCt)
++
+ 	// Compute common diffie hellman secret using X25519.
+ 	dhSecret, err := computeDHSecret(remEphPub, locEphPriv)
+ 	if err != nil {
+@@ -127,11 +217,13 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
+ 	}
+ 
+ 	transcript.AppendMessage(labelDHSecret, dhSecret[:])
++	transcript.AppendMessage(labelKEMLowerSecret, loKemSecret)
++	transcript.AppendMessage(labelKEMUpperSecret, hiKemSecret)
+ 
+-	// Generate the secret used for receiving, sending, challenge via HKDF-SHA2
+-	// on the transcript state (which itself also uses HKDF-SHA2 to derive a key
+-	// from the dhSecret).
+-	recvSecret, sendSecret := deriveSecrets(dhSecret, locIsLeast)
++	// Generate the secrets used for receiving and sending via HKDF-SHA2 on the
++	// X25519 secret and both ML-KEM secrets, bound to all public values.
++	pubHash := hashPublicValues(loEphPub[:], hiEphPub[:], loKemEK, hiKemEK, loKemCt, hiKemCt)
++	recvSecret, sendSecret := deriveSecrets(dhSecret, loKemSecret, hiKemSecret, pubHash, locIsLeast)
+ 
+ 	const challengeSize = 32
+ 	var challenge [challengeSize]byte
+@@ -174,8 +266,8 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
+ 	}
+ 
+ 	remPubKey, remSignature := authSigMsg.Key, authSigMsg.Sig
+-	if _, ok := remPubKey.(ed25519.PubKey); !ok {
+-		return nil, fmt.Errorf("expected ed25519 pubkey, got %T", remPubKey)
++	if _, ok := remPubKey.(mldsa65.PubKey); !ok {
++		return nil, fmt.Errorf("expected mldsa65 pubkey, got %T", remPubKey)
+ 	}
+ 	if !remPubKey.VerifySignature(challenge[:], remSignature) {
+ 		return nil, errors.New("challenge verification failed")
+@@ -298,13 +390,56 @@ func genEphKeys() (ephPub, ephPriv *[32]byte) {
+ 	return
+ }
+ 
+-func shareEphPubKey(conn io.ReadWriter, locEphPub *[32]byte) (remEphPub *[32]byte, err error) {
++// shareEphPubKeys sends the local ephemeral X25519 public key and ML-KEM-768
++// encapsulation key in a single message and receives the remote ones. A
++// message of any other size than ephMsgSize is rejected.
++func shareEphPubKeys(
++	conn io.ReadWriter,
++	locEphPub *[32]byte,
++	locKemEK []byte,
++) (remEphPub *[32]byte, remKemEK []byte, err error) {
++	if len(locKemEK) != mlkem.EncapsulationKeySize768 {
++		return nil, nil, errors.New("invalid local ML-KEM-768 encapsulation key size")
++	}
++	msg := make([]byte, 0, ephMsgSize)
++	msg = append(msg, locEphPub[:]...)
++	msg = append(msg, locKemEK...)
+ 
+-	// Send our pubkey and receive theirs in tandem.
++	remMsg, err := exchangeBytes(conn, msg)
++	if err != nil {
++		return nil, nil, err
++	}
++	if len(remMsg) != ephMsgSize {
++		return nil, nil, fmt.Errorf(
++			"invalid ephemeral key message size: got %d, want %d (X25519 public key + ML-KEM-768 encapsulation key)",
++			len(remMsg), ephMsgSize)
++	}
++
++	remEphPub = new([32]byte)
++	copy(remEphPub[:], remMsg[:32])
++	return remEphPub, remMsg[32:], nil
++}
++
++// shareKEMCiphertext sends the ML-KEM-768 ciphertext encapsulated to the
++// remote key and receives the one encapsulated to the local key.
++func shareKEMCiphertext(conn io.ReadWriter, ctToRem []byte) (ctToLoc []byte, err error) {
++	ctToLoc, err = exchangeBytes(conn, ctToRem)
++	if err != nil {
++		return nil, err
++	}
++	if len(ctToLoc) != mlkem.CiphertextSize768 {
++		return nil, fmt.Errorf("invalid ML-KEM-768 ciphertext size: got %d, want %d",
++			len(ctToLoc), mlkem.CiphertextSize768)
++	}
++	return ctToLoc, nil
++}
++
++// exchangeBytes sends a length-delimited BytesValue and receives one in
++// tandem.
++func exchangeBytes(conn io.ReadWriter, locMsg []byte) ([]byte, error) {
+ 	var trs, _ = async.Parallel(
+ 		func(_ int) (val interface{}, abort bool, err error) {
+-			lc := *locEphPub
+-			_, err = protoio.NewDelimitedWriter(conn).WriteMsg(&gogotypes.BytesValue{Value: lc[:]})
++			_, err = protoio.NewDelimitedWriter(conn).WriteMsg(&gogotypes.BytesValue{Value: locMsg})
+ 			if err != nil {
+ 				return nil, true, err // abort
+ 			}
+@@ -312,36 +447,63 @@ func shareEphPubKey(conn io.ReadWriter, locEphPub *[32]byte) (remEphPub *[32]byt
+ 		},
+ 		func(_ int) (val interface{}, abort bool, err error) {
+ 			var bytes gogotypes.BytesValue
+-			_, err = protoio.NewDelimitedReader(conn, 1024*1024).ReadMsg(&bytes)
++			_, err = protoio.NewDelimitedReader(conn, maxHandshakeMsgSize).ReadMsg(&bytes)
+ 			if err != nil {
+ 				return nil, true, err // abort
+ 			}
+-
+-			var _remEphPub [32]byte
+-			copy(_remEphPub[:], bytes.Value)
+-			return _remEphPub, false, nil
++			return bytes.Value, false, nil
+ 		},
+ 	)
+ 
+ 	// If error:
+ 	if trs.FirstError() != nil {
+-		err = trs.FirstError()
+-		return
++		return nil, trs.FirstError()
+ 	}
+ 
+ 	// Otherwise:
+-	var _remEphPub = trs.FirstValue().([32]byte)
+-	return &_remEphPub, nil
++	return trs.FirstValue().([]byte), nil
+ }
+ 
++// hashPublicValues returns the SHA-256 hash of the length-prefixed public
++// handshake values.
++func hashPublicValues(values ...[]byte) [sha256.Size]byte {
++	h := sha256.New()
++	var lenBuf [4]byte
++	for _, v := range values {
++		binary.BigEndian.PutUint32(lenBuf[:], uint32(len(v)))
++		h.Write(lenBuf[:])
++		h.Write(v)
++	}
++	var out [sha256.Size]byte
++	h.Sum(out[:0])
++	return out
++}
++
++// deriveSecrets derives the two AEAD keys with HKDF-SHA256 from the X25519
++// shared secret and both ML-KEM-768 shared secrets (in lo/hi order), bound to
++// the hash of all exchanged public values.
+ func deriveSecrets(
+ 	dhSecret *[32]byte,
++	loKemSecret, hiKemSecret []byte,
++	pubHash [sha256.Size]byte,
+ 	locIsLeast bool,
+ ) (recvSecret, sendSecret *[aeadKeySize]byte) {
++	if len(loKemSecret) != mlkem.SharedKeySize || len(hiKemSecret) != mlkem.SharedKeySize {
++		panic("invalid ML-KEM shared secret size")
++	}
++	ikm := make([]byte, 0, 32+2*mlkem.SharedKeySize)
++	ikm = append(ikm, dhSecret[:]...)
++	ikm = append(ikm, loKemSecret...)
++	ikm = append(ikm, hiKemSecret...)
++
++	info := make([]byte, 0, len(secretConnKeyAndChallengeGen)+len(pubHash))
++	info = append(info, secretConnKeyAndChallengeGen...)
++	info = append(info, pubHash[:]...)
++
+ 	hash := sha256.New
+-	hkdf := hkdf.New(hash, dhSecret[:], nil, secretConnKeyAndChallengeGen)
+-	// get enough data for 2 aead keys, and a 32 byte challenge
+-	res := new([2*aeadKeySize + 32]byte)
++	hkdf := hkdf.New(hash, ikm, nil, info)
++	// get enough data for 2 aead keys
++	res := new([2 * aeadKeySize]byte)
+ 	_, err := io.ReadFull(hkdf, res[:])
+ 	if err != nil {
+ 		panic(err)
+@@ -418,7 +580,7 @@ func shareAuthSignature(sc io.ReadWriter, pubKey crypto.PubKey, signature []byte
+ 		},
+ 		func(_ int) (val interface{}, abort bool, err error) {
+ 			var pba tmp2p.AuthSigMessage
+-			_, err = protoio.NewDelimitedReader(sc, 1024*1024).ReadMsg(&pba)
++			_, err = protoio.NewDelimitedReader(sc, maxAuthSigMsgSize).ReadMsg(&pba)
+ 			if err != nil {
+ 				return nil, true, err // abort
+ 			}
+diff --git a/p2p/conn/secret_connection_test.go b/p2p/conn/secret_connection_test.go
+index 516302c35..6e8eafda1 100644
+--- a/p2p/conn/secret_connection_test.go
++++ b/p2p/conn/secret_connection_test.go
+@@ -19,6 +19,7 @@ import (
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+ 	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/sr25519"
+ 	"github.com/cometbft/cometbft/libs/async"
+ 	cmtos "github.com/cometbft/cometbft/libs/os"
+@@ -122,7 +123,7 @@ func TestSecretConnectionReadWrite(t *testing.T) {
+ 	genNodeRunner := func(id string, nodeConn kvstoreConn, nodeWrites []string, nodeReads *[]string) async.Task {
+ 		return func(_ int) (interface{}, bool, error) {
+ 			// Initiate cryptographic private key and secret connection trhough nodeConn.
+-			nodePrvKey := ed25519.GenPrivKey()
++			nodePrvKey := mldsa65.GenPrivKey()
+ 			nodeSecretConn, err := MakeSecretConnection(nodeConn, nodePrvKey)
+ 			if err != nil {
+ 				t.Errorf("failed to establish SecretConnection for node: %v", err)
+@@ -241,29 +242,80 @@ func TestDeriveSecretsAndChallengeGolden(t *testing.T) {
+ 	for scanner.Scan() {
+ 		line := scanner.Text()
+ 		params := strings.Split(line, ",")
+-		randSecretVector, err := hex.DecodeString(params[0])
++		require.Len(t, params, 7)
++		dhSecretVector, err := hex.DecodeString(params[0])
+ 		require.Nil(t, err)
+-		randSecret := new([32]byte)
+-		copy((*randSecret)[:], randSecretVector)
+-		locIsLeast, err := strconv.ParseBool(params[1])
++		dhSecret := new([32]byte)
++		copy((*dhSecret)[:], dhSecretVector)
++		loKemSecret, err := hex.DecodeString(params[1])
+ 		require.Nil(t, err)
+-		expectedRecvSecret, err := hex.DecodeString(params[2])
++		hiKemSecret, err := hex.DecodeString(params[2])
+ 		require.Nil(t, err)
+-		expectedSendSecret, err := hex.DecodeString(params[3])
++		pubHashVector, err := hex.DecodeString(params[3])
++		require.Nil(t, err)
++		var pubHash [32]byte
++		copy(pubHash[:], pubHashVector)
++		locIsLeast, err := strconv.ParseBool(params[4])
++		require.Nil(t, err)
++		expectedRecvSecret, err := hex.DecodeString(params[5])
++		require.Nil(t, err)
++		expectedSendSecret, err := hex.DecodeString(params[6])
+ 		require.Nil(t, err)
+ 
+-		recvSecret, sendSecret := deriveSecrets(randSecret, locIsLeast)
++		recvSecret, sendSecret := deriveSecrets(dhSecret, loKemSecret, hiKemSecret, pubHash, locIsLeast)
+ 		require.Equal(t, expectedRecvSecret, (*recvSecret)[:], "Recv Secrets aren't equal")
+ 		require.Equal(t, expectedSendSecret, (*sendSecret)[:], "Send Secrets aren't equal")
+ 	}
+ }
+ 
++// Every input of the key derivation must influence the derived keys, in
++// particular each of the two ML-KEM shared secrets.
++func TestDeriveSecretsDependsOnAllInputs(t *testing.T) {
++	var (
++		dh      = new([32]byte)
++		kemLo   = cmtrand.Bytes(32)
++		kemHi   = cmtrand.Bytes(32)
++		pubHash [32]byte
++	)
++	copy(dh[:], cmtrand.Bytes(32))
++	copy(pubHash[:], cmtrand.Bytes(32))
++	flip := func(bz []byte) []byte {
++		out := append([]byte{}, bz...)
++		out[0] ^= 0x01
++		return out
++	}
++
++	recv, send := deriveSecrets(dh, kemLo, kemHi, pubHash, true)
++	require.NotEqual(t, recv, send)
++
++	// the two sides derive mirrored keys
++	recv2, send2 := deriveSecrets(dh, kemLo, kemHi, pubHash, false)
++	require.Equal(t, recv, send2)
++	require.Equal(t, send, recv2)
++
++	dh2 := new([32]byte)
++	copy(dh2[:], flip(dh[:]))
++	var pubHash2 [32]byte
++	copy(pubHash2[:], flip(pubHash[:]))
++
++	r, _ := deriveSecrets(dh2, kemLo, kemHi, pubHash, true)
++	require.NotEqual(t, recv, r, "X25519 secret is not used")
++	r, _ = deriveSecrets(dh, flip(kemLo), kemHi, pubHash, true)
++	require.NotEqual(t, recv, r, "lo ML-KEM secret is not used")
++	r, _ = deriveSecrets(dh, kemLo, flip(kemHi), pubHash, true)
++	require.NotEqual(t, recv, r, "hi ML-KEM secret is not used")
++	r, _ = deriveSecrets(dh, kemHi, kemLo, pubHash, true)
++	require.NotEqual(t, recv, r, "ML-KEM secrets are not ordered")
++	r, _ = deriveSecrets(dh, kemLo, kemHi, pubHash2, true)
++	require.NotEqual(t, recv, r, "public values are not used")
++}
++
+ func TestNilPubkey(t *testing.T) {
+ 	var fooConn, barConn = makeKVStoreConnPair()
+ 	defer fooConn.Close()
+ 	defer barConn.Close()
+-	var fooPrvKey = ed25519.GenPrivKey()
+-	var barPrvKey = privKeyWithNilPubKey{ed25519.GenPrivKey()}
++	var fooPrvKey = mldsa65.GenPrivKey()
++	var barPrvKey = privKeyWithNilPubKey{mldsa65.GenPrivKey()}
+ 
+ 	go MakeSecretConnection(fooConn, fooPrvKey) //nolint:errcheck // ignore for tests
+ 
+@@ -272,11 +324,11 @@ func TestNilPubkey(t *testing.T) {
+ 	assert.Equal(t, "toproto: key type <nil> is not supported", err.Error())
+ }
+ 
+-func TestNonEd25519Pubkey(t *testing.T) {
++func TestNonMlDsa65Pubkey(t *testing.T) {
+ 	var fooConn, barConn = makeKVStoreConnPair()
+ 	defer fooConn.Close()
+ 	defer barConn.Close()
+-	var fooPrvKey = ed25519.GenPrivKey()
++	var fooPrvKey = mldsa65.GenPrivKey()
+ 	var barPrvKey = sr25519.GenPrivKey()
+ 
+ 	go MakeSecretConnection(fooConn, fooPrvKey) //nolint:errcheck // ignore for tests
+@@ -286,6 +338,131 @@ func TestNonEd25519Pubkey(t *testing.T) {
+ 	assert.Contains(t, err.Error(), "is not supported")
+ }
+ 
++// A peer authenticating with an ed25519 node key must be rejected, even
++// though ed25519 keys can still be encoded on the wire.
++func TestEd25519PubkeyRejected(t *testing.T) {
++	var fooConn, barConn = makeKVStoreConnPair()
++	defer fooConn.Close()
++	defer barConn.Close()
++	var fooPrvKey = mldsa65.GenPrivKey()
++	var barPrvKey = ed25519.GenPrivKey()
++
++	go MakeSecretConnection(barConn, barPrvKey) //nolint:errcheck // ignore for tests
++
++	_, err := MakeSecretConnection(fooConn, fooPrvKey)
++	require.Error(t, err)
++	assert.Contains(t, err.Error(), "expected mldsa65 pubkey")
++}
++
++// tamperConn flips one bit of the byte at stream offset `offset` of
++// everything written through it.
++type tamperConn struct {
++	kvstoreConn
++	offset  int
++	written int
++}
++
++func (c *tamperConn) Write(data []byte) (int, error) {
++	if c.offset >= c.written && c.offset < c.written+len(data) {
++		data = append([]byte{}, data...)
++		data[c.offset-c.written] ^= 0x01
++	}
++	c.written += len(data)
++	return c.kvstoreConn.Write(data)
++}
++
++// Layout of the plaintext handshake bytes written by one side:
++//
++//	[0,2)       varint length of message 1
++//	[2,5)       BytesValue field tag and length
++//	[5,37)      X25519 ephemeral public key
++//	[37,1221)   ML-KEM-768 encapsulation key
++//	[1221,1223) varint length of message 2
++//	[1223,1226) BytesValue field tag and length
++//	[1226,2314) ML-KEM-768 ciphertext
++const (
++	tamperOffX25519 = 5
++	tamperOffKemEK  = 37
++	tamperOffKemCt  = 1226
++)
++
++// A man in the middle modifying any of the exchanged public values (X25519
++// key, ML-KEM encapsulation key or ML-KEM ciphertext) must make the handshake
++// fail on both sides.
++func TestSecretConnectionHandshakeTampered(t *testing.T) {
++	testCases := []struct {
++		name   string
++		offset int
++	}{
++		{"X25519 ephemeral key", tamperOffX25519 + 7},
++		// Flipping the low bit of the first coefficient keeps the key validly
++		// encoded (unless the coefficient is q-1).
++		{"ML-KEM encapsulation key (t)", tamperOffKemEK},
++		// The last 32 bytes of the encapsulation key are the seed rho, any
++		// value of which is a validly encoded key.
++		{"ML-KEM encapsulation key (rho)", tamperOffKemEK + 1184 - 1},
++		{"ML-KEM ciphertext (first byte)", tamperOffKemCt},
++		{"ML-KEM ciphertext (last byte)", tamperOffKemCt + 1088 - 1},
++	}
++	for _, tc := range testCases {
++		tc := tc
++		t.Run(tc.name, func(t *testing.T) {
++			fooConn, barConn := makeKVStoreConnPair()
++			evilFooConn := &tamperConn{kvstoreConn: fooConn, offset: tc.offset}
++
++			type result struct {
++				sc  *SecretConnection
++				err error
++			}
++			fooRes, barRes := make(chan result, 1), make(chan result, 1)
++			go func() {
++				sc, err := MakeSecretConnection(evilFooConn, mldsa65.GenPrivKey())
++				// unblock the other side
++				fooConn.Close()
++				fooRes <- result{sc, err}
++			}()
++			go func() {
++				sc, err := MakeSecretConnection(barConn, mldsa65.GenPrivKey())
++				barConn.Close()
++				barRes <- result{sc, err}
++			}()
++
++			foo, bar := <-fooRes, <-barRes
++			require.Error(t, foo.err, "handshake succeeded for the sender of the tampered value")
++			require.Nil(t, foo.sc)
++			require.Error(t, bar.err, "handshake succeeded for the receiver of the tampered value")
++			require.Nil(t, bar.sc)
++			require.Greater(t, evilFooConn.written, tc.offset, "tampered offset was never written")
++		})
++	}
++}
++
++// Sanity check for the offsets used in TestSecretConnectionHandshakeTampered:
++// without tampering (offset beyond the handshake) the same setup succeeds, and
++// the plaintext part of the handshake has the documented size.
++func TestSecretConnectionHandshakeWireSizes(t *testing.T) {
++	fooConn, barConn := makeKVStoreConnPair()
++	countingFooConn := &tamperConn{kvstoreConn: fooConn, offset: 1 << 30}
++	defer fooConn.Close()
++	defer barConn.Close()
++
++	errCh := make(chan error, 1)
++	go func() {
++		_, err := MakeSecretConnection(barConn, mldsa65.GenPrivKey())
++		errCh <- err
++	}()
++	_, err := MakeSecretConnection(countingFooConn, mldsa65.GenPrivKey())
++	require.NoError(t, err)
++	require.NoError(t, <-errCh)
++
++	// plaintext handshake: 1221 + 1093 bytes; then the AuthSigMessage
++	// (1952-byte key + 3309-byte signature + framing) in 1024-byte frames.
++	const plaintext = tamperOffKemCt + 1088
++	authFrames := (countingFooConn.written - plaintext) / (totalFrameSize + aeadSizeOverhead)
++	require.Equal(t, plaintext+authFrames*(totalFrameSize+aeadSizeOverhead), countingFooConn.written)
++	require.Equal(t, 6, authFrames)
++}
++
+ func writeLots(t *testing.T, wg *sync.WaitGroup, conn io.Writer, txt string, n int) {
+ 	defer wg.Done()
+ 	for i := 0; i < n; i++ {
+@@ -308,19 +485,27 @@ func readLots(t *testing.T, wg *sync.WaitGroup, conn io.Reader, n int) {
+ 
+ // Creates the data for a test vector file.
+ // The file format is:
+-// Hex(diffie_hellman_secret), loc_is_least, Hex(recvSecret), Hex(sendSecret), Hex(challenge)
+-func createGoldenTestVectors(t *testing.T) string {
++// Hex(x25519_secret), Hex(lo_mlkem_secret), Hex(hi_mlkem_secret), Hex(public_values_hash),
++// loc_is_least, Hex(recvSecret), Hex(sendSecret)
++func createGoldenTestVectors(*testing.T) string {
+ 	data := ""
+ 	for i := 0; i < 32; i++ {
+-		randSecretVector := cmtrand.Bytes(32)
+-		randSecret := new([32]byte)
+-		copy((*randSecret)[:], randSecretVector)
+-		data += hex.EncodeToString((*randSecret)[:]) + ","
++		dhSecret := new([32]byte)
++		copy((*dhSecret)[:], cmtrand.Bytes(32))
++		loKemSecret, hiKemSecret := cmtrand.Bytes(32), cmtrand.Bytes(32)
++		var pubHash [32]byte
++		copy(pubHash[:], cmtrand.Bytes(32))
+ 		locIsLeast := cmtrand.Bool()
+-		data += strconv.FormatBool(locIsLeast) + ","
+-		recvSecret, sendSecret := deriveSecrets(randSecret, locIsLeast)
+-		data += hex.EncodeToString((*recvSecret)[:]) + ","
+-		data += hex.EncodeToString((*sendSecret)[:]) + ","
++		recvSecret, sendSecret := deriveSecrets(dhSecret, loKemSecret, hiKemSecret, pubHash, locIsLeast)
++		data += strings.Join([]string{
++			hex.EncodeToString((*dhSecret)[:]),
++			hex.EncodeToString(loKemSecret),
++			hex.EncodeToString(hiKemSecret),
++			hex.EncodeToString(pubHash[:]),
++			strconv.FormatBool(locIsLeast),
++			hex.EncodeToString((*recvSecret)[:]),
++			hex.EncodeToString((*sendSecret)[:]),
++		}, ",") + "\n"
+ 	}
+ 	return data
+ }
+@@ -335,9 +520,9 @@ func makeKVStoreConnPair() (fooConn, barConn kvstoreConn) {
+ func makeSecretConnPair(tb testing.TB) (fooSecConn, barSecConn *SecretConnection) {
+ 	var (
+ 		fooConn, barConn = makeKVStoreConnPair()
+-		fooPrvKey        = ed25519.GenPrivKey()
++		fooPrvKey        = mldsa65.GenPrivKey()
+ 		fooPubKey        = fooPrvKey.PubKey()
+-		barPrvKey        = ed25519.GenPrivKey()
++		barPrvKey        = mldsa65.GenPrivKey()
+ 		barPubKey        = barPrvKey.PubKey()
+ 	)
+ 
+diff --git a/p2p/conn/testdata/TestDeriveSecretsAndChallengeGolden.golden b/p2p/conn/testdata/TestDeriveSecretsAndChallengeGolden.golden
+index eb69b29fe..57dd604ad 100644
+--- a/p2p/conn/testdata/TestDeriveSecretsAndChallengeGolden.golden
++++ b/p2p/conn/testdata/TestDeriveSecretsAndChallengeGolden.golden
+@@ -1,32 +1,32 @@
+-9fe4a5a73df12dbd8659b1d9280873fe993caefec6b0ebc2686dd65027148e03,true,80a83ad6afcb6f8175192e41973aed31dd75e3c106f813d986d9567a4865eb2f,96362a04f628a0666d9866147326898bb0847b8db8680263ad19e6336d4eed9e,2632c3fd20f456c5383ed16aa1d56dc7875a2b0fc0d5ff053c3ada8934098c69
+-0716764b370d543fee692af03832c16410f0a56e4ddb79604ea093b10bb6f654,false,84f2b1e8658456529a2c324f46c3406c3c6fecd5fbbf9169f60bed8956a8b03d,cba357ae33d7234520d5742102a2a6cdb39b7db59c14a58fa8aadd310127630f,576643a8fcc1a4cf866db900f4a150dbe35d44a1b3ff36e4911565c3fa22fc32
+-358dd73aae2c5b7b94b57f950408a3c681e748777ecab2063c8ca51a63588fa8,false,c2e2f664c8ee561af8e1e30553373be4ae23edecc8c6bd762d44b2afb7f2a037,d1563f428ac1c023c15d8082b2503157fe9ecbde4fb3493edd69ebc299b4970c,89fb6c6439b12fe11a4c604b8ad883f7dc76be33df590818fe5eb15ddb01face
+-0958308bdb583e639dd399a98cd21077d834b4b5e30771275a5a73a62efcc7e0,false,523c0ae97039173566f7ab4b8f271d8d78feef5a432d618e58ced4f80f7c1696,c1b743401c6e4508e62b8245ea7c3252bbad082e10af10e80608084d63877977,d7c52adf12ebc69677aec4bd387b0c5a35570fe61cb7b8ae55f3ab14b1b79be0
+-d93d134e72f58f177642ac30f36b2d3cd4720aa7e60feb1296411a9009cf4524,false,47a427bcc1ef6f0ce31dbf343bc8bbf49554b4dd1e2330fd97d0df23ecdbba10,73e23adb7801179349ecf9c8cdf64d71d64a9f1145ba6730e5d029f99eaf8840,a8fdcb77f591bfba7b8483aa15ae7b42054ba68625d51dec005896dfe910281f
+-6104474c791cda24d952b356fb41a5d273c0ce6cc87d270b1701d0523cd5aa13,true,1cb4397b9e478430321af4647da2ccbef62ff8888542d31cca3f626766c8080f,673b23318826bd31ad1a4995c6e5095c4b092f5598aa0a96381a3e977bc0eaf9,4a25a25c5f75d6cc512f2ba8c1546e6263e9ef8269f0c046c37838cc66aa83e6
+-8a6002503c15cab763e27c53fc449f6854a210c95cdd67e4466b0f2cb46b629c,false,f01ff06aef356c87f8d2646ff9ed8b855497c2ca00ea330661d84ef421a67e63,4f59bb23090010614877265a1597f1a142fa97b7208e1d554435763505f36f6a,1aadcb1c8b5993da102cebcb60c545b03197c98137064530840f45d917ad300e
+-31a57c6b1fe33beb1f7ebbbfc06d58c4f307cd355b6f9753e58f3edec16c7559,false,13e126c4cb240349dccf0dc843977671d34a1daffd0517d06ed66b703344db22,d491431906a306af45ecf9f1977e32d7f65a79f5139f931760416de27554b687,5ea7e8e3d5a30503423341609d360d246b61a9159fc07f253a46e357977cd745
+-71a3c79718b824627faeefdce887d9465b353bd962cc5e97c5b5dfedab457ef9,true,e2e8eea547dcee7eafa89ae41f48ab049beac24935fad75258924fd5273d23cb,45d2e839bf36a3616cbe8a9bdbd4e7b288bf5bf1e6e79c07995eb2b18eb2eaff,7ee50e0810bc9f98e56bc46de5da22d84b3efa52fe5d85db4b2344530ef17ed8
+-2e9dba2eb4f9019c2628ff5899744469c26caf793636f30ddb76601751aee968,false,8bfc3b314e4468d4e19c9d28b7bfd5b5532263105273b0fe80801f6146313993,b77d2b223e27038f978ab87a725859f6995f903056bdbd594ab04f0b2cbad517,9032be49a9cbcd1de6fee332f8f24ebf545c05e0175b98c564e7d1e69630ae20
+-81322b22c835efb26d78051f3a3840a9d01aa558c019ecfa26483b5c5535728c,true,61eacb7e9665e362ef492ef950cea58f8bc67434ab7ee5545139147adf395da4,0f600ef0c358cae938969f434c2ec0ce3be632fdf5246b7bb8ee3ff294036ecd,a7026b4c21fe225ecd775ae81249405c6f492882eb85f3f8e2232f11e515561e
+-826b86c5e8cb4173ff2d05c48e3537140c5e0f26f7866bbcd4e57616806e1be2,true,ae44dabd077d227c8d898930a7705a2b785c8849121282106c045bb58b66eb36,24b2c1b1e2a9ebe387df6dfb9fbde6c681e4eeb0a33bb1c3df3789087f56ffe3,b37a64ea97431b25cb271c4c8435f6dd97118b35da57168f3c3c269920f7bbc1
+-18b5a7b973d4b263072e69515c5b6ed22191c3d6e851aaba872904672f8344ec,true,ce402af2fb93b6ef18cd406f7c437d3cbfb09141b7a02116b1cfbabbf75ad84a,c86bdb1709ef0f4a31a818843660f83338b9db77e262bb7c6546138e51c6046b,11fcd8e59c4e7f6050d3cd332337db794ae31260c159e409af3ed8f4d6523bf4
+-26d10c56872b72bb76ae7c7b3f074afb3d4a364e5e3f8c661be9b4f5a522ea75,true,1c9782a8485c4ecb13904ec551a7f9300ecd687abfbe63c91c7fd583f84a7a4d,ae3f4ccd0dfee8b514f67db2e923714d324935b9ae9e488d088ebb79569d8cc4,8139a3ab728b0e765e4d90549ab8eed7e1048a83267eafa7442208a7f627558a
+-558838dfcfe94105c46a4ade4548e6c96271d33e6c752661356cc66024615bae,true,d5a38625be74177318072cf877f2427ce2327e9b58d2eb134d0ac52c9126572f,dead938f77007e3164b6eee4cd153433d03ca5d9ec64f41aa6b2d6a069edeeda,4a081a356361da429c564cf7ac8e217121bbe8c5ee5c9632bae0b7ddbe94f9d4
+-f4a3f6a93a4827a59682fd8bf1a8e4fd9aaff01a337a86e1966c8fff0e746014,true,39a0aea2a8ac7f0524d63e395a25b98fc3844ed039f20b11058019dca2b3840f,6ff53243426ded506d22501ae0f989d9946b86a8bb2550d7ed6e90fdf41d0e7c,8784e728bf12f465ed20dc6f0e1d949a68e5795d4799536427a6f859547b7fd6
+-1717020e1c4fca1b4926dba16671c0c04e4f19c621c646cb4525fa533b1c205c,false,b9a909767f3044608b4e314b149a729bef199f8311310e1ecd2072e5659b7194,7baf0ff4b980919cf545312f45234976f0b6c574aac5b772024f73248aad7538,99a18e1e4b039ef3777a8fdd0d9ffaccaf3b4523b6d26adacfe91cc5fcd9977e
+-de769062be27b2a4248dd5be315960c8d231738417ece670c2d6a1c52877b59e,true,cc6c2086718b21813513894546e85766d34c754e81fd6a19c12fc322ffb9b1c3,5a7da7500191c65a5f1fbb2a6122717edc70ca0469baf2bbbd6ca8255b93c077,8c0d32091dc687f1399c754a617d224742726bece848b50c35b4db5f0469ace7
+-7c5549f36767e02ebf49a4616467199459aa6932dcc091f182f822185659559a,true,d8335e606128b0c621ff6cda99dc62babf4a4436c574c5c478c20122712727d0,0a7c673cccd6f7fd4ed1673f7d0f2cb08961faced123ca901b74581d5bdc8b25,16ac1eb2a39384716c7d490272d87e76c10665fdb331e1883435de175ce4460e
+-ecf8261ebda248dc7796f98987efe1b7be363a59037c9e61044490d08a077610,true,53def80fcdba01367c0ea36459b57409f59a771f57a8259b54f24785e5656b7d,90140870b3b1e84c9dcf7836eac0581b16fe0a40307619d267c6f871e1efce6a,c6d1836b66c1a722a377c7eb058995a0ef8711839c6d6a0cdd6ad1ff70f935a5
+-21c0ef76ce0eae9391ceabfb08a861899db55ac4ccf010ed672599669c6938f2,false,8af5482cc015093f261d5b7ce87035dda41d8318b9960b52cca3e5f0d3f61808,f4d5338bcb57262e1034f01ed3858ca1e5d66a73f18588e72f3dc8c6a730be0c,7ba82c2820c95e3354d9a6ab4920ebcd7938ce19e25930fee58439246b0321b1
+-05f3b66d6b0fe906137e60b4719083a2465106badedcdae3a4c91c46c5367340,false,e5c9e074e95c2896fa4093830e96e9cf159b8dcba2ead21f37237cf6e9a9aaa2,b3a0a50309b4ca23cd34363fd8df30e73ec4a275973986c2e11a53752eff0a3b,358a62056ff05f27185b9952d291c6346171937f6811cafbacddd82e17010f39
+-fef0251cff7c5d1ba0514f1820a8265453365fd9f5bb8a92f955dc007a40e730,true,e35a0aff6e9060a39c15d276a1337f1948d0be0aef81fcd563a6783115b5283d,20a8efe83474253d70e5fd847df0cd26222cd39e9210687b68c0a23b73429108,2989fab4278b32f4f40dc02227ab30e10f62e15ab7aa7382da769b1d084e33df
+-1b7bb172baa2753ec9c3e81a7a9b4c6ef10f9ed7afcafa975395f095eca63a54,false,a98257203987d0c4d260d8feef841466977276612e268b69b5ce4191af161b29,ea177a20d6c1f73f9667090568f9197943037d6586f7e2d6b7b81756fc71df5f,844eff318ef4c6ee45f158c1946ff999e40ffac70883ab6d6b90995f246e69a2
+-5ee9b60a25753066d0ecc1155ca6afcc6b853ba558c9533c134a93b82e756856,true,9889460b95ca9545864a4a5194891b7d475362428d6d797532da10bf1fc92076,a7a96739abd8eceb6751afc98df68e29f7af16fbfda3d4710df9c35b6dcdb4d5,998326285c90a2ea2e1f6c6dac79530742645e3dd1b2b42a0733388a99cab81b
+-a102613781872f88a949d82cb5efcc2e0f437010a950d71b87929ecb480af3b3,false,e099080a55b9b29ccecbbb0d91dbe49defcc217efd1de0588e0836ce5970d327,319293b8660a3cea9879487645ddadda72a5c60079c9154bb0dbb8a0c9cda79e,4d567f1b1a1b304347cf7b129e4c7a05aa57e2bbb8ea335db9e33d05fab12e4d
+-1d4538180d06f37c43e8caa2d0d80aa7c5d701c8c3e31508704131427837f5cc,true,73afeeb46efc03d2b9f20fc271752528e52b8931287296a7e4367c96bccb32bd,59dc4b69d9ccf6f77715e47fb9bf454f1b90bbd05f1d2bbd07c7d6666f31c91f,ac59d735dfcdc3a0a4ce5a10f09dea8c6afd47de9c0308dc817e3789c8aee963
+-e4c480af1b0e3487a331761f64eb3f020a2b8ffa25ad17e00f57aa7ec2c5e84d,true,1145e9f001c70d364e97fcdbc88a2a3d6aecdd975212923820f90a0b215f11f6,b802ac7ef21c8abaeae024c76e3fa70a2a82f73e0bb7c7fe76752ad1742af2e6,0a95876e30617e32ae25acd3af97c37dc075825f800def3f2bf3f68a268744e9
+-3a7a83dd657dd6277bcfa957534f40d9b559039aad752066a8d7ed9a6d9c0ab5,false,f90a251ad2338b19cfee6a7965f6f5098136974abb99b3d24553fa6117384978,e422ed7567e5602731b3d980106d0546ef4a4da5eb7175d66a452df12d37bad2,b086bed71dfb6662cb10e2b4fb16a7c22394f488e822fc19697db6077f6caf6f
+-273e8560c2b1734e863a6542bded7a6fcbfb49a12770bd8866d4863dceea3ae9,false,3b7849a362e7b7ba8c8b8a0cd00df5180604987dbda6c03f37d9a09fdb27fb28,e6cdf4d767df0f411e970da8dda6acd3c2c34ce63908d8a6dbf3715daa0318e4,359a4a39fbdffc808161a48a3ffbe77fc6a03ff52324c22510a42e46c08a6f22
+-9b4f8702991be9569b6c0b07a2173104d41325017b27d68fa5af91cdab164c4d,true,598323677db11ece050289f31881ee8caacb59376c7182f9055708b2a4673f84,7675adc1264b6758beb097a991f766f62796f78c1cfa58a4de3d81c36434d3ae,d5d8d610ffd85b04cbe1c73ff5becd5917c513d9625b001f51d486d0dadcefe3
+-e1a686ba0169eb97379ebf9d22e073819450ee5ad5f049c8e93016e8d2ec1430,false,ffe461e6075865cde2704aa148fd29bcf0af245803f446cb6153244f25617993,46df6c25fa0344e662490c4da0bddca626644e67e66705840ef08aae35c343fa,e9a56d75acad4272ab0c49ee5919a4e86e6c5695ef065704c1e592d4e7b41a10
++c6ccca8cb5b1577f6da5df43c01dd10c06717068f148384178e9fd9f07f1dd5a,5aa4b3098177d7023a8dbcd41d8160581294cc8baebbe6e30a9b962abe5fc7e8,6f48f13656aa3d6bc7781f1468c8c2a8cb3e498d89869721b7641fabdeeca170,03ad60c7f3531d6a3f84c950018cbcfeb8f83dbffa62e166d8bc6553a4d77370,false,15bb65aa0a61c7ff0e5ccaab5e0a4c52d23b904d30edd7db5de986c9f2d07f47,a0ae5a09cac596cbb00569545d9ca1c0814a8db2936102cca8071887ac82e6aa
++e2fa53aca8838f2b67d596d8be9e64bf66783df882336d6d587c150b6f1af5f3,f42675b5275a9d24f4a89ccace8c8dad85481152acd92cb54a9f1e087d094add,7332b874c41248c6575c0358412e2f065bc39c82050468fa2e82b715a2b21c08,181cf6848230b08144a96b9c58f12d163a184190e1d7f9d1b5afa342574d9832,false,4e1f44f086aee68f41874affbd80117c3efa6759c963b7fa074f158f986fd00f,fd6565893d7a934c1fc0e8e8f522d4736bf5fbcc4eaf607de3a2b72983025a16
++9c030844ebcd7e4204174a8a194a474e752600ccf56c08b5a814938351ae9023,288a89744bfc05ad32086c3dbddf970fe4f0c4c49803f2c84dad5bd2afbfed39,2110daa39ff163b551504d2ed85f610dabf18192075dbc9bdb874c247ddde614,e713b224e3415fca9433f9816aa810fdf0b3a4be21c81d86516d4a82913aba1a,false,3ff50f920916856f55c6c35b450d0078322f71873eda2608f8766ef91eafbdb7,bdda7a86122b8d028c32275d71617deb50a6c499f690cebdeed3cd3e88c4ba2c
++53fc3a6786b07df57f3550cdc90b8d9e096ba782f8a222b89832c27346e00d24,11b0c8a1bc5f735e8992d4eab304303589775f016524e078055ee51b897178b5,f78775649963270a3afa4f92894b30263f7d086e0cc5dcafa6a6432f4fe0748d,151a3a49b8184a5b3cb6b4cd989e85059e55887cb98eb161f9ba788cde30506f,false,6b9037a1abbf1857933ea550726fc05034211940955236d0c6aec19218010d69,8a73ef8901e27f21466fe3257416106e9023ea1fe88a4c5ec15c8beeec202a03
++abea2dbfb1b21a2ac92c0474b2c36766c9316ffe352c1a22ececb05d2ecbc911,c7c28454b975f183c969cfb56c94ad67c2bd6a48fdc21b2e544bb785f7aaf2f8,4061d4bff1f5f0fa085ba6de36f513706579014837c8baacf63a579e2b2b9960,a2d81174029bde9ba41d30834e567cd85bea655b2a5c699b24d6dbc44cc30671,true,f8ae7f366c66b3ff3ff2e98af3a2899913213cf9f35e370e29355ae499bd8d29,39cb10fd4e193f7dc579dd56e1e9e1ae4c549feedac4b7fe5c7f4aa9d8ea59d6
++7bc05b55d95a6eeeaadaa3ce86a5a30ee21d712146a7b3defc383c11fcc3f4b3,a8124970c1362060f46a3e84299aad9747e958207e1e3c753344ed6064f728dc,94c940e9ed3079911ae3d381ae37af5968db3c55c87aae116dbfa76b4583d2e7,009799739a72876444a7eeb558b185974da7b610945f66abd0a9c08cc4fabac5,false,416ac77aff2663ef471bd8fbb5860a515160b79ee6124257f9d3d474eed2d146,ed8a0b1fa5e96f3324758ca7b77c274da7a145ff04845969fe57982cdc3af974
++25a0ad364d2bc7460539637861c1cd8416e20950d022a7d276e1e7e47bdb2adb,793555912f72631a1bb6b8f1674b16cb2a7e823b2c06257b85d7cd888a31e9f2,6deb8ca62db7864578cdbf0feb82d9175aa574a098325155f3d807d2f81bb450,467f8a3bdf04360f849eeca051992c97441929aaaf711ef5cbc0a676e0054ca6,true,c2d55a32e2c010673fc5866f990253baf92cb350c160068c6e125409ee582592,41376119a5ad53275c8af2c7788f840e7509e0b76e2865f67fb0352b366f1255
++6a085c64d5d8e1b572d330b3ca35c27eb223a286b5409d69c7dcef967f46add3,80267296f4e1b65b9949bced4486ba05cee44b488244ddd150526b3c4cd17a88,4822b4b117bddfdb54ea50179be6fd5ce6c63a5a7afb22549ded760133e9c0ee,8bb94a47affede36ca34094eee7969f839bb2b32a449d78a87fbd969614d3809,true,ba78b2f1e33df049ea4092a724e2e0911591d5cd04f57c4728a2979e945ccb3f,13b687bbcd40c08eaab5a3f631ec67c741fa96978c23a2ef594a418427900857
++296e1df13a9583adf0c14d7119c6144980253bab10e2cf76b1186fe836311d79,09138aca71395bc1110d23f8e398e73e110437d5b59269fb2a450681855f8342,c8dd77e2baf213235cd226dfb965abfb9ced9fe72f1223a81d2e30966c06d60b,578eca615e55c9a59b6e38c14c234e7baba45dcbf0e66cb269b5b1185bb0ebfd,true,9c7e45421e15bf65259dc94c1076356b73bc4efc6642365772f58711f23feffa,9ae21b64427bd8001b5b6cf16f1e62da03c10581b13ff1193df108e42a540753
++1a2d78daedaa375453dda2c2b6eee32c238ab8208f66ac1cc528f32b09816fa7,139c8e10e67b9fbcef5ffbf847f50a48e01e8c2e385486c4e21c8f1c972e0769,c2e6ec9f74601fa6ce43973636d5b2a48b4fd5ed98a32717f0c14116a658b1bf,20a84824d5c5222392190f1506310fd160fd25ab361a47c6f7fd01968bb268fa,false,a9f65f61bfe3a4c9b8bbf015c8736c941e476c42a42ffe9d9332b9eb70175293,2ad611a54c0808e6004a753f858d5843b0e8f44fdf456a13103990342e89522a
++4b9298b3150eb0958600a83690298447aa92247e82e311e7e92905e206fd36b0,9eccc5f3b55024e8c7c850116d724183c19b3730e0c60694df0af87a315ad883,8b9b195c801e53dbca9dce2c1593d6274322b263b29fe7568ceb8ede055831e9,18662d344b86207eeffd1a82e8df5b27b07133d436b0891649629cc558a30cda,true,adad5fada783757ea785357c7079a3f7db075d6cb07c3ab7ca0d4e257e27e3ae,5013a1e63fd2b39e8edb64ba62ae4cf3f6bfe7e627f3b8b48a5fa12d2ba06eb0
++c0e50b9c24a3d000c7e3852e6d38ba2052f35fc477bfde84c6942fa17a8959da,10fd985c25bb0747010a85aef50f3f45ede303be8271b40a134b3ec67f4527e4,549bb2d64026157b482660b057b1183304e16a34069586d38f3d1ca0dd0e0860,27b6a20a7657cabaf60394587b5345d5e8e58d9ca111b9115fbce88657816754,true,737a9e4d2d679b426f44f49076b1f1c0a0596624948e6c82b2e27cfef0d1c4a6,6702005e61dd86f0b9b276f7206d5d33b670ae2a270940227bfa5d1c6972afaf
++db06cf6303b33b83bb9b5996b342738f6f69036779ece1577a307eb2dd355e67,71ffd26c332882cf2661c8cc37902a99ee1990a2c6251bb0883e9c26bc8832bf,796dfa14cf54825873f0b3ec850a27d472a3e37bf7bc3c17d5d7323e01f3187d,b73510a26034c7a5b1a227857d6c942848fcaafc9e8f66252e37fbf1f2e5f121,true,946b84964429dc4c9a2a50d1a1a6f00c08cc174a9c906d1f1720a2c9fa51715a,0a08719d2049d1128763e567bde60fc3beecfd19429c32c627e6b2d077e9b279
++8e9547bdac0e2cfa830369a743afcb524e06c669a951852666c7f64aaf9cda44,06822049e5bd3d2b3f2a3d672840092220407953eb9db307e0900583d9a0a342,aca859f0a975563699b97123a2f2d43a07643ff5d72dd6f8115d3e71de900df1,8ba18859722895452bffcc0098c080b61c4e263b7fbde5ff8403ff8eefd3e5ce,true,0e9d6cda28d44545c11e0e981268ef4294af628c7ff3c43a9381d4a25093ddbd,61815969f9aeadbabd8f530333a4b8c7fd89d90fe47f95b7fd64f519029bca92
++2c589070b409a6b1f2ce379ff382162f8c93451f42571ae9a2c258992e1203cf,88a935bc83178d4fe2223d2c0a4bff1426e95cf46998757e1287ecdfd84e6eb3,3bb334df3430b6b94d6d86b9adddf593b4c00bcc5518e32558adddd09cbf8787,b193107dbce44d6500b685ab853cfb39182189495dcc87b79f5d351b38591bfd,true,4827de41e929109287f1f193b1e8d9c8082ffa808556a7c7af38fb2a692b3aec,a8dce16f8dcf00b396019b5a3a8faf4fa62ed33c84b01d78849d37d8b5b25f90
++cee46557b6369ba93c74b38028518a549bdb9cb606a62bdddbec32dec827d26c,59a133461fb13bf99d1d8dd14e3df6a56976d5d04b1b30975b267f8e6d3d6da6,60f742e8b735efbfeb2c334ad377785c316f390b111b8e3cc54b3962d7dfd62b,070ff59e105b267e95f89130836cb5026066dd38bcc4e6a58825daa8bd181241,false,ff766ef04ebf40b41226a506075009e5dadee73e64a0d8c7cb6dd687eb87197c,070826a5ec317939f4584dd27fd19d6ed7c3c0f3a55dd4340e57208836d89ab8
++2d8280c76aad79123ed3dcb6e88ce29d0c9a83ff476c3037f51bf38e34ec6fb2,a8c06768b7ca4053da8b9d0f7c37d51d2f084bc0332d2cf02a9d53c0ed098a7d,b316ea6c2ccdf965ccc1c7bddb0a544c6c453ef0183c10ced4da9788e3c4f6b7,73464f10b33cbb0bef505f0b288aee2a7ff1d43614cb17ddebe312f63bcda54b,false,47537501b0524fa8dfcea9c5ff389cf504f933c68130a8f35198b886d618db62,2a9f3c33edc3273524eb2d8da7d943a285ffcb0fb45f69437fe23d844e58d2f8
++0b18832d4f83d6ed5fb42672ab9f12f3ff15dff4d2c165c4a672f9954b9e23ef,5df429f6591762e51306506b0a4d6315dd4a1bf6e379fa90350a88834d98059d,3d7a81ed42b514c7baa7d669e76944ef5d6716ee30e0b1d01d54f4610cbf19dd,7d6505941ef7e308fa04b425e59c94b0607ac476221cc844946b7489eed54b45,false,6ab8d3638164bbe08d4a0f5b48184890baa21f0e0de76c43dbda411354bb38d7,ac0305a908aa02ce8d704fcb1ac624fa17d4b75c0a61b16fe29a35a7063f2a9a
++1a63fbee230cb065e3cadd588b94f4ca3587a7fab2fcebde761e6290e5d24681,f0b99800dd53d9e7ef2d95982b6489d5965f791408b1316a988e9a1dbf2e8f57,9d90eb32f92c88ea1d09dc3b2fc5fc70fbe9f02fcc87549fa6951d0762e4bc20,4ee4a10a0a476dc75cadb76f573bd6b59d69f955fe13a41d6262dab03323e602,true,c4014b5d9044f2a107a7797c56a389e967112fba545943ee04faa8756baeced5,f7e3c033f13e4dff990382890506e31cb00cff9d0dea44f685c810743cf86450
++6185f6ed5409f52e110a61b6013fb2a38d013fd66fb5c5ad22d9ad5ed3f1272f,cb98413f471e7183678c490ba9ef4475d74e4e06f43281d28dd71c9d5de0d1c1,9780f699fea5157105c19b6e214efa0901388c9fea2fff13c2d3b5b54da94613,9db1976c54645045a57eb5a79ab593830b3071f9e315e6c22b86913e3dc7f67f,false,b6480d584da95b1c53442587456ad8716e60e805af5a76dab56c7f8f973d0f3a,97921aa8f576d17752973920abbc1201f39d30728c07966dff665a216f0d419d
++ff6fbf395515e2a86a2e574b20156e35939249498b3ed2203783b882d6dc816a,7666e5de2f35b1ed96bec1540b51920b47d4c5288c3bbece03c09f3a5927e5f1,85f7a9004261ed04439c7d250bc713617690ba1e0630a7351b1d445c477c3765,9669410a5a30558e21ffa46e7e3f1f9550d141ff62605590992621fffb3d1d54,false,e80f42440f235f241ca26a23df0612090e78e883a8b334bbe39b1df99d0c5409,bdf4208fcd151815deaf887a382507caaa778a5e3f1e054ef1a4361896142541
++39a8d89e412cde99afcd622b31c23b8eb1e617f15cb51b1a94de6917291ecf5a,faa4a2307c82882c2df9ca182f174707a80f1321b5f9662b82007eef3e542813,0959f544918cfa17c5461c4eb407d56297d384e1b70bacd266e6b72c667d3650,bb628c49e325856d72c7a84cbe25076f72fc30fad649daf01cd896f7a9bc7964,false,a2f52e9e0ec836d325a2f098f3d4bc992e4a64eac1f0a4bfc451ba246dbf9313,e9f6381bc7474cdf27cd85d68b090d0bc43660bba6496fcf87ec798eb4471e9d
++d3def61b362d35d3f4531a1111750e78694f6e5f9d65f50233f4889a965b7748,a6100332143b07a0c7a7df3df26f9a5617b5fb832912f955d79ed1705626293e,b7cd2290efe3b39f544f9ad3eb5b13a1bfed94add576f218e7c248252a0e4f99,9c6a83e9fa848da6b138267c03de5f48652ce8d04eb71e06d1eaef6ef8b7952d,true,8e5fd2b386f329e6cbb27bc946692dff285ff308fe8c4c67e2b9b45d9a3dfd10,354287341c496928493fe87f257002240d2078bb2913d1424f1cb72c8020bf47
++1ae6518dea28c48aaad4919c96683bead94236cfc6fb58dd5cb9c8c1ad6d87dd,6e010e6591564959dad912120efe2681f841d6119f8f8e11b5ea6613b85111ef,7cda7d62b0d582bdd6338ca74d7d111cfd12a6f366aa4ae82c1e56158ccb4feb,dc790fc8150d88672569cff37e75262a1751f605fe32cb45b8cf7b89bd48aeb9,true,a4c78a2c23c61e4b4a679c56c2cb5c4fd5f258c8ad705aef228806505fce14d7,8872b386d396950faf2738e31144bd38d3778cf62153f9771e78d60de35aefed
++a17d3dd523fbc5c7da6c800ac76a3b055fc8a80d49d230d424dba8916ba7760e,64df645e00632381ee919bcee71632d50f16f4e7f0bced70edf2daa30606aa7b,054028a7c7a0ef8c31547b86972221ccb3e4bb7574f1dc1b4519feeacad2da14,0276553fa4496307d7b65abda098e227a85509310745288714a7e67944442694,false,aaf05356ed0432fb17b7f16b9e80099ae9a96117630624ff13210db8225bc431,99e7853d7f6c95fe0a41dc0bcf7396701d8022fac35295517b76399fc3b76fde
++99bde475df5adc3b81793f8b5a55b055a41f90aac7fee3d1b982218d113b2c3a,2f3a1262787de823cc29373d27a5e39ea84380ae9aa5a0561077a8773f30db28,9664329e33fc8ff409fb6389921051dc2f0dfbd6f681b81350e0da8625e9ba3e,3e848c1577ac135de091a33db166dc382e2ae2a9ebf17e4e879e4d7819c85a93,false,f4f73de518264f7bcb1d1420bef476059d812cb634d37c4f3f89eca8f5e94cc4,270bceed844bec4f985c18b4b2a26ed874b7c03169c0687ec2a4dec668428361
++7e312b2b955de7e6c2906557c1dacf9ae368572379b4052e949313205f7f96eb,c2bfd28fee7e882bb00a283e2b57c56f8b36c4e61a4fe76bc7eb8949a27bb834,9b6159b764392e12f949150236a4514e1a18c39f36e635edcddfcd6a0017e7e9,11f0486844f62c568e0c62332148739fdb4a41d73deba16d11d10546a8e559bc,true,1375cb04139608bb20cbb2ff43669f02be30d0d809cce524aa58bc2eb415a37b,61ff3e3be44e89a31c2f6f67d67cefa59cdcf96f95013adec8460a78e746018f
++10d1ceec07c4061680cf5bf921178aabb6394c7d2b4c91a7a27d422777404487,d22ffe1698b6bc1495c24cfecfd90fa52c2a493ac50d4dda78d0d99128cc982c,d0265fd2cb1c59eed6f0dc6b18ab764d82386f1debfdecc09090adacf6a26919,35bf60a05549afe6481570fe2bf00d047fe4f2d365db1e8dfe2a1a1f67ea9dbf,true,dedf5cfdbdc885badb156845e18a135393d62fcdf0a243e6be7afeb00e433c02,87b735b03ae39e650a49a84033c0ab1194a881748b0d3e5d18f7d431ba1eda4a
++2b02c5ca9060959c73f9110930a4720dbf3ce07fc3fa9e13a154d39b57314ab8,ea14f9ac40ac7b11a42f1d712589516c09babb0cd49db77b59131aa4668d8498,be2b0b831edae93c11b360f371bd32cd2c9e6f33b4b7cf41f7ce1cd7218e233d,1388661052b5f79449086f5fdf8ff65ac2783c68d1d4e7f9b3d8418527d7fddb,false,10809d513f7f9d1f1e27f89f3a2bdf3b999e254ace408f9c007cf5a21a26df38,3c868238014730a13392a094331d5c6ee0c34132dce7e9d40ed0c69c7535b17d
++64582b7c3c3bf8e7371bb7fb4da380ccbe3ed9f99ea91c8679d6fe613f317256,28d8ae7fc7173ec49e0eda5bfbb9fbc30b195bb1b4a6de679c6000452e4e4975,8d50117b670a7a10b200397dd5c933154ee6e67202d2321a1670ccb1685ac261,924b586c762b4beae55d019ac1f9c3fcbd43710ecbd07359509c385a2a1f66f7,false,3fe4cce078b31239c1a0663ee32ad4fc39195208b95b65f1594f09d5021034d9,c895610fc6a50c9af14449bdaa5fc9710d9d8f5fa06835bcd11b36f7df455dc0
++daf6310455ca25cffdbd0f2d1d6d1ad0a21bda07080cdba3d4399f94d61040bb,cbd488be5d27a5b1a5afca642c20ae6bcc0cfc208601368de95bafa91566e3b5,cd18ec6540f42cbfef52d2906f2d83afa9590abc276155d90df3c6efee5df8c1,fb561976473498b8a8eb7104f67a608c3c6b3ee6480ab4a887054aa14ec8e9b0,true,e9a1a2a4134be4c168313fcec0ac9e38bf87573537c5fdf4c59b991c2ecdb6c3,be28d373f605263ca94b6e1eb2027020ad850244cf7800eac460680be478cf6e
++c49381de0f37de2f06f4b20dc1c1c7b33f964327c44189b2d3eb96aefc3730f7,6cebf2e7be1ebc1d274c7b57f4118c0e0d9b4ca6e4a8c4b5f5c36ceb01630701,45b13fc0081188e4d39f20788f20b278f17e8c380fc0b89759f50de59a010155,aaec8882a18d133787565c1e930edebd97e91318a88d115c9d45219328c11255,false,423693e10875f85231c7a949d2c6c2cab9e234d56ee4d11691db020a407045da,c050394f2777d991b7dc42d2967e9d0607de392d41432159f1be6c64d17bdd42
+diff --git a/p2p/key.go b/p2p/key.go
+index b30dca1dc..be90f78ef 100644
+--- a/p2p/key.go
++++ b/p2p/key.go
+@@ -7,7 +7,7 @@ import (
+ 	"os"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtjson "github.com/cometbft/cometbft/libs/json"
+ 	cmtos "github.com/cometbft/cometbft/libs/os"
+ )
+@@ -24,7 +24,8 @@ const IDByteLength = crypto.AddressSize
+ // TODO: encrypt on disk
+ 
+ // NodeKey is the persistent peer key.
+-// It contains the nodes private key for authentication.
++// It contains the nodes private key for authentication, which must be an
++// ML-DSA-65 key.
+ type NodeKey struct {
+ 	PrivKey crypto.PrivKey `json:"priv_key"` // our priv key
+ }
+@@ -56,7 +57,7 @@ func LoadOrGenNodeKey(filePath string) (*NodeKey, error) {
+ 		return nodeKey, nil
+ 	}
+ 
+-	privKey := ed25519.GenPrivKey()
++	privKey := mldsa65.GenPrivKey()
+ 	nodeKey := &NodeKey{
+ 		PrivKey: privKey,
+ 	}
+@@ -79,6 +80,19 @@ func LoadNodeKey(filePath string) (*NodeKey, error) {
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	// Peers only accept ML-DSA-65 node keys in the SecretConnection handshake.
++	if _, ok := nodeKey.PrivKey.(mldsa65.PrivKey); !ok {
++		keyType := "<nil>"
++		if nodeKey.PrivKey != nil {
++			keyType = nodeKey.PrivKey.Type()
++		}
++		return nil, fmt.Errorf("node key in %s has type %q, but only %q node keys are supported",
++			filePath, keyType, mldsa65.KeyType)
++	}
++	if len(nodeKey.PrivKey.Bytes()) != mldsa65.PrivKeySize {
++		return nil, fmt.Errorf("node key in %s has invalid size %d, expected %d",
++			filePath, len(nodeKey.PrivKey.Bytes()), mldsa65.PrivKeySize)
++	}
+ 	return nodeKey, nil
+ }
+ 
+diff --git a/p2p/key_test.go b/p2p/key_test.go
+index e87bfe88d..6e1495ff2 100644
+--- a/p2p/key_test.go
++++ b/p2p/key_test.go
+@@ -2,6 +2,7 @@ package p2p
+ 
+ import (
+ 	"bytes"
++	"encoding/hex"
+ 	"os"
+ 	"path/filepath"
+ 	"testing"
+@@ -10,6 +11,7 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+ )
+ 
+@@ -23,6 +25,11 @@ func TestLoadOrGenNodeKey(t *testing.T) {
+ 	assert.Nil(t, err)
+ 
+ 	assert.Equal(t, nodeKey, nodeKey2)
++
++	// node keys are ML-DSA-65 keys; the ID is the address of the public key
++	assert.Equal(t, mldsa65.KeyType, nodeKey.PrivKey.Type())
++	assert.Equal(t, ID(hex.EncodeToString(nodeKey.PubKey().Address())), nodeKey.ID())
++	assert.Len(t, string(nodeKey.ID()), 2*IDByteLength)
+ }
+ 
+ func TestLoadNodeKey(t *testing.T) {
+@@ -39,12 +46,28 @@ func TestLoadNodeKey(t *testing.T) {
+ 	assert.NotNil(t, nodeKey)
+ }
+ 
++// Node key files of any other key type (e.g. from an upstream CometBFT
++// node) are rejected.
++func TestLoadNodeKeyRejectsEd25519(t *testing.T) {
++	filePath := filepath.Join(t.TempDir(), "node_key.json")
++
++	nodeKey := &NodeKey{PrivKey: ed25519.GenPrivKey()}
++	require.NoError(t, nodeKey.SaveAs(filePath))
++
++	_, err := LoadNodeKey(filePath)
++	require.Error(t, err)
++	assert.Contains(t, err.Error(), "only \"mldsa65\" node keys are supported")
++
++	_, err = LoadOrGenNodeKey(filePath)
++	require.Error(t, err)
++}
++
+ func TestNodeKeySaveAs(t *testing.T) {
+ 	filePath := filepath.Join(os.TempDir(), cmtrand.Str(12)+"_peer_id.json")
+ 
+ 	assert.NoFileExists(t, filePath)
+ 
+-	privKey := ed25519.GenPrivKey()
++	privKey := mldsa65.GenPrivKey()
+ 	nodeKey := &NodeKey{
+ 		PrivKey: privKey,
+ 	}
+diff --git a/p2p/mock/peer.go b/p2p/mock/peer.go
+index 664711dc6..61f9d0376 100644
+--- a/p2p/mock/peer.go
++++ b/p2p/mock/peer.go
+@@ -3,7 +3,7 @@ package mock
+ import (
+ 	"net"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/service"
+ 	"github.com/cometbft/cometbft/p2p"
+ 	"github.com/cometbft/cometbft/p2p/conn"
+@@ -27,7 +27,7 @@ func NewPeer(ip net.IP) *Peer {
+ 	} else {
+ 		netAddr = p2p.NewNetAddressIPPort(ip, 26656)
+ 	}
+-	nodeKey := p2p.NodeKey{PrivKey: ed25519.GenPrivKey()}
++	nodeKey := p2p.NodeKey{PrivKey: mldsa65.GenPrivKey()}
+ 	netAddr.ID = nodeKey.ID()
+ 	mp := &Peer{
+ 		ip:   ip,
+diff --git a/p2p/node_info_test.go b/p2p/node_info_test.go
+index f1c43e352..22209091f 100644
+--- a/p2p/node_info_test.go
++++ b/p2p/node_info_test.go
+@@ -5,7 +5,7 @@ import (
+ 
+ 	"github.com/stretchr/testify/assert"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ )
+ 
+ func TestNodeInfoValidate(t *testing.T) {
+@@ -66,7 +66,7 @@ func TestNodeInfoValidate(t *testing.T) {
+ 		{"Good RPCAddress", func(ni *DefaultNodeInfo) { ni.Other.RPCAddress = "0.0.0.0:26657" }, false},
+ 	}
+ 
+-	nodeKey := NodeKey{PrivKey: ed25519.GenPrivKey()}
++	nodeKey := NodeKey{PrivKey: mldsa65.GenPrivKey()}
+ 	name := "testing"
+ 
+ 	// test case passes
+@@ -90,8 +90,8 @@ func TestNodeInfoValidate(t *testing.T) {
+ 
+ func TestNodeInfoCompatible(t *testing.T) {
+ 
+-	nodeKey1 := NodeKey{PrivKey: ed25519.GenPrivKey()}
+-	nodeKey2 := NodeKey{PrivKey: ed25519.GenPrivKey()}
++	nodeKey1 := NodeKey{PrivKey: mldsa65.GenPrivKey()}
++	nodeKey2 := NodeKey{PrivKey: mldsa65.GenPrivKey()}
+ 	name := "testing"
+ 
+ 	var newTestChannel byte = 0x2
+diff --git a/p2p/peer_set_test.go b/p2p/peer_set_test.go
+index 27126cc68..7584cc925 100644
+--- a/p2p/peer_set_test.go
++++ b/p2p/peer_set_test.go
+@@ -7,7 +7,7 @@ import (
+ 
+ 	"github.com/stretchr/testify/assert"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/service"
+ )
+ 
+@@ -42,7 +42,7 @@ func newMockPeer(ip net.IP) *mockPeer {
+ 	if ip == nil {
+ 		ip = net.IP{127, 0, 0, 1}
+ 	}
+-	nodeKey := NodeKey{PrivKey: ed25519.GenPrivKey()}
++	nodeKey := NodeKey{PrivKey: mldsa65.GenPrivKey()}
+ 	return &mockPeer{
+ 		ip: ip,
+ 		id: nodeKey.ID(),
+diff --git a/p2p/peer_test.go b/p2p/peer_test.go
+index 9d73e0a66..de20e191c 100644
+--- a/p2p/peer_test.go
++++ b/p2p/peer_test.go
+@@ -12,7 +12,7 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/bytes"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	"github.com/cometbft/cometbft/proto/tendermint/p2p"
+@@ -25,7 +25,7 @@ func TestPeerBasic(t *testing.T) {
+ 	assert, require := assert.New(t), require.New(t)
+ 
+ 	// simulate remote peer
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	t.Cleanup(rp.Stop)
+ 
+@@ -55,7 +55,7 @@ func TestPeerSend(t *testing.T) {
+ 	config := cfg
+ 
+ 	// simulate remote peer
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: config}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: config}
+ 	rp.Start()
+ 	t.Cleanup(rp.Stop)
+ 
+@@ -87,7 +87,7 @@ func createOutboundPeerAndPerformHandshake(
+ 	msgTypeByChID := map[byte]proto.Message{
+ 		testCh: &p2p.Message{},
+ 	}
+-	pk := ed25519.GenPrivKey()
++	pk := mldsa65.GenPrivKey()
+ 	pc, err := testOutboundPeerConn(addr, config, false, pk)
+ 	if err != nil {
+ 		return nil, err
+diff --git a/p2p/switch_test.go b/p2p/switch_test.go
+index fd8e8c356..9b2aca27f 100644
+--- a/p2p/switch_test.go
++++ b/p2p/switch_test.go
+@@ -20,7 +20,7 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cometbft/cometbft/config"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtsync "github.com/cometbft/cometbft/libs/sync"
+ 	"github.com/cometbft/cometbft/p2p/conn"
+@@ -256,7 +256,7 @@ func TestSwitchPeerFilter(t *testing.T) {
+ 	})
+ 
+ 	// simulate remote peer
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	t.Cleanup(rp.Stop)
+ 
+@@ -307,7 +307,7 @@ func TestSwitchPeerFilterTimeout(t *testing.T) {
+ 	})
+ 
+ 	// simulate remote peer
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	defer rp.Stop()
+ 
+@@ -338,7 +338,7 @@ func TestSwitchPeerFilterDuplicate(t *testing.T) {
+ 	})
+ 
+ 	// simulate remote peer
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	defer rp.Stop()
+ 
+@@ -388,7 +388,7 @@ func TestSwitchStopsNonPersistentPeerOnError(t *testing.T) {
+ 	})
+ 
+ 	// simulate remote peer
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	defer rp.Stop()
+ 
+@@ -481,7 +481,7 @@ func TestSwitchReconnectsToOutboundPersistentPeer(t *testing.T) {
+ 	})
+ 
+ 	// 1. simulate failure by closing connection
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	defer rp.Stop()
+ 
+@@ -502,7 +502,7 @@ func TestSwitchReconnectsToOutboundPersistentPeer(t *testing.T) {
+ 
+ 	// 2. simulate first time dial failure
+ 	rp = &remotePeer{
+-		PrivKey: ed25519.GenPrivKey(),
++		PrivKey: mldsa65.GenPrivKey(),
+ 		Config:  cfg,
+ 		// Use different interface to prevent duplicate IP filter, this will break
+ 		// beyond two peers.
+@@ -531,7 +531,7 @@ func TestSwitchReconnectsToInboundPersistentPeer(t *testing.T) {
+ 	})
+ 
+ 	// 1. simulate failure by closing the connection
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	defer rp.Stop()
+ 
+@@ -563,7 +563,7 @@ func TestSwitchDialPeersAsync(t *testing.T) {
+ 		}
+ 	})
+ 
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	defer rp.Stop()
+ 
+@@ -613,7 +613,7 @@ func TestSwitchAcceptRoutine(t *testing.T) {
+ 		unconditionalPeerIDs = make([]string, unconditionalPeersNum)
+ 	)
+ 	for i := 0; i < unconditionalPeersNum; i++ {
+-		peer := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++		peer := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 		peer.Start()
+ 		unconditionalPeers[i] = peer
+ 		unconditionalPeerIDs[i] = string(peer.ID())
+@@ -636,7 +636,7 @@ func TestSwitchAcceptRoutine(t *testing.T) {
+ 	// 1. check we connect up to MaxNumInboundPeers
+ 	peers := make([]*remotePeer, 0)
+ 	for i := 0; i < cfg.MaxNumInboundPeers; i++ {
+-		peer := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++		peer := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 		peers = append(peers, peer)
+ 		peer.Start()
+ 		c, err := peer.Dial(sw.NetAddress())
+@@ -656,7 +656,7 @@ func TestSwitchAcceptRoutine(t *testing.T) {
+ 	assert.Equal(t, cfg.MaxNumInboundPeers, sw.Peers().Size())
+ 
+ 	// 2. check we close new connections if we already have MaxNumInboundPeers peers
+-	peer := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	peer := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	peer.Start()
+ 	conn, err := peer.Dial(sw.NetAddress())
+ 	require.NoError(t, err)
+@@ -787,7 +787,7 @@ func TestSwitchInitPeerIsNotCalledBeforeRemovePeer(t *testing.T) {
+ 	})
+ 
+ 	// add peer
+-	rp := &remotePeer{PrivKey: ed25519.GenPrivKey(), Config: cfg}
++	rp := &remotePeer{PrivKey: mldsa65.GenPrivKey(), Config: cfg}
+ 	rp.Start()
+ 	defer rp.Stop()
+ 	_, err = rp.Dial(sw.NetAddress())
+diff --git a/p2p/test_util.go b/p2p/test_util.go
+index 2941c102d..bbb6f23eb 100644
+--- a/p2p/test_util.go
++++ b/p2p/test_util.go
+@@ -6,7 +6,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtnet "github.com/cometbft/cometbft/libs/net"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+@@ -184,7 +184,7 @@ func MakeSwitch(
+ ) *Switch {
+ 
+ 	nodeKey := NodeKey{
+-		PrivKey: ed25519.GenPrivKey(),
++		PrivKey: mldsa65.GenPrivKey(),
+ 	}
+ 	nodeInfo := testNodeInfo(nodeKey.ID(), fmt.Sprintf("node%d", i))
+ 	addr, err := NewNetAddressString(
+diff --git a/p2p/transport_test.go b/p2p/transport_test.go
+index 3c404f6a8..8f99a39f5 100644
+--- a/p2p/transport_test.go
++++ b/p2p/transport_test.go
+@@ -10,7 +10,7 @@ import (
+ 	"testing"
+ 	"time"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/protoio"
+ 	"github.com/cometbft/cometbft/p2p/conn"
+ 	tmp2p "github.com/cometbft/cometbft/proto/tendermint/p2p"
+@@ -38,7 +38,7 @@ func TestTransportMultiplexConnFilter(t *testing.T) {
+ 	mt := newMultiplexTransport(
+ 		emptyNodeInfo(),
+ 		NodeKey{
+-			PrivKey: ed25519.GenPrivKey(),
++			PrivKey: mldsa65.GenPrivKey(),
+ 		},
+ 	)
+ 	id := mt.nodeKey.ID()
+@@ -92,7 +92,7 @@ func TestTransportMultiplexConnFilterTimeout(t *testing.T) {
+ 	mt := newMultiplexTransport(
+ 		emptyNodeInfo(),
+ 		NodeKey{
+-			PrivKey: ed25519.GenPrivKey(),
++			PrivKey: mldsa65.GenPrivKey(),
+ 		},
+ 	)
+ 	id := mt.nodeKey.ID()
+@@ -138,7 +138,7 @@ func TestTransportMultiplexConnFilterTimeout(t *testing.T) {
+ }
+ 
+ func TestTransportMultiplexMaxIncomingConnections(t *testing.T) {
+-	pv := ed25519.GenPrivKey()
++	pv := mldsa65.GenPrivKey()
+ 	id := PubKeyToID(pv.PubKey())
+ 	mt := newMultiplexTransport(
+ 		testNodeInfo(
+@@ -242,7 +242,7 @@ func TestTransportMultiplexAcceptMultiple(t *testing.T) {
+ 
+ func testDialer(dialAddr NetAddress, errc chan error) {
+ 	var (
+-		pv     = ed25519.GenPrivKey()
++		pv     = mldsa65.GenPrivKey()
+ 		dialer = newMultiplexTransport(
+ 			testNodeInfo(PubKeyToID(pv.PubKey()), defaultNodeName),
+ 			NodeKey{
+@@ -265,7 +265,7 @@ func TestTransportMultiplexAcceptNonBlocking(t *testing.T) {
+ 	mt := testSetupMultiplexTransport(t)
+ 
+ 	var (
+-		fastNodePV   = ed25519.GenPrivKey()
++		fastNodePV   = mldsa65.GenPrivKey()
+ 		fastNodeInfo = testNodeInfo(PubKeyToID(fastNodePV.PubKey()), "fastnode")
+ 		errc         = make(chan error)
+ 		fastc        = make(chan struct{})
+@@ -299,7 +299,7 @@ func TestTransportMultiplexAcceptNonBlocking(t *testing.T) {
+ 			errc <- fmt.Errorf("fast peer timed out")
+ 		}
+ 
+-		sc, err := upgradeSecretConn(c, 200*time.Millisecond, ed25519.GenPrivKey())
++		sc, err := upgradeSecretConn(c, 200*time.Millisecond, mldsa65.GenPrivKey())
+ 		if err != nil {
+ 			errc <- err
+ 			return
+@@ -307,7 +307,7 @@ func TestTransportMultiplexAcceptNonBlocking(t *testing.T) {
+ 
+ 		_, err = handshake(sc, 200*time.Millisecond,
+ 			testNodeInfo(
+-				PubKeyToID(ed25519.GenPrivKey().PubKey()),
++				PubKeyToID(mldsa65.GenPrivKey().PubKey()),
+ 				"slow_peer",
+ 			))
+ 		if err != nil {
+@@ -361,7 +361,7 @@ func TestTransportMultiplexValidateNodeInfo(t *testing.T) {
+ 
+ 	go func() {
+ 		var (
+-			pv     = ed25519.GenPrivKey()
++			pv     = mldsa65.GenPrivKey()
+ 			dialer = newMultiplexTransport(
+ 				testNodeInfo(PubKeyToID(pv.PubKey()), ""), // Should not be empty
+ 				NodeKey{
+@@ -403,10 +403,10 @@ func TestTransportMultiplexRejectMissmatchID(t *testing.T) {
+ 	go func() {
+ 		dialer := newMultiplexTransport(
+ 			testNodeInfo(
+-				PubKeyToID(ed25519.GenPrivKey().PubKey()), "dialer",
++				PubKeyToID(mldsa65.GenPrivKey().PubKey()), "dialer",
+ 			),
+ 			NodeKey{
+-				PrivKey: ed25519.GenPrivKey(),
++				PrivKey: mldsa65.GenPrivKey(),
+ 			},
+ 		)
+ 		addr := NewNetAddress(mt.nodeKey.ID(), mt.listener.Addr())
+@@ -438,7 +438,7 @@ func TestTransportMultiplexDialRejectWrongID(t *testing.T) {
+ 	mt := testSetupMultiplexTransport(t)
+ 
+ 	var (
+-		pv     = ed25519.GenPrivKey()
++		pv     = mldsa65.GenPrivKey()
+ 		dialer = newMultiplexTransport(
+ 			testNodeInfo(PubKeyToID(pv.PubKey()), ""), // Should not be empty
+ 			NodeKey{
+@@ -447,7 +447,7 @@ func TestTransportMultiplexDialRejectWrongID(t *testing.T) {
+ 		)
+ 	)
+ 
+-	wrongID := PubKeyToID(ed25519.GenPrivKey().PubKey())
++	wrongID := PubKeyToID(mldsa65.GenPrivKey().PubKey())
+ 	addr := NewNetAddress(wrongID, mt.listener.Addr())
+ 
+ 	_, err := dialer.Dial(*addr, peerConfig{})
+@@ -470,7 +470,7 @@ func TestTransportMultiplexRejectIncompatible(t *testing.T) {
+ 
+ 	go func() {
+ 		var (
+-			pv     = ed25519.GenPrivKey()
++			pv     = mldsa65.GenPrivKey()
+ 			dialer = newMultiplexTransport(
+ 				testNodeInfoWithNetwork(PubKeyToID(pv.PubKey()), "dialer", "incompatible-network"),
+ 				NodeKey{
+@@ -570,7 +570,7 @@ func TestTransportHandshake(t *testing.T) {
+ 	}
+ 
+ 	var (
+-		peerPV       = ed25519.GenPrivKey()
++		peerPV       = mldsa65.GenPrivKey()
+ 		peerNodeInfo = testNodeInfo(PubKeyToID(peerPV.PubKey()), defaultNodeName)
+ 	)
+ 
+@@ -625,7 +625,7 @@ func TestTransportAddChannel(t *testing.T) {
+ 	mt := newMultiplexTransport(
+ 		emptyNodeInfo(),
+ 		NodeKey{
+-			PrivKey: ed25519.GenPrivKey(),
++			PrivKey: mldsa65.GenPrivKey(),
+ 		},
+ 	)
+ 	testChannel := byte(0x01)
+@@ -639,7 +639,7 @@ func TestTransportAddChannel(t *testing.T) {
+ // create listener
+ func testSetupMultiplexTransport(t *testing.T) *MultiplexTransport {
+ 	var (
+-		pv = ed25519.GenPrivKey()
++		pv = mldsa65.GenPrivKey()
+ 		id = PubKeyToID(pv.PubKey())
+ 		mt = newMultiplexTransport(
+ 			testNodeInfo(
+diff --git a/privval/signer_listener_endpoint_test.go b/privval/signer_listener_endpoint_test.go
+index c0f62b0ff..ad5fec9a6 100644
+--- a/privval/signer_listener_endpoint_test.go
++++ b/privval/signer_listener_endpoint_test.go
+@@ -9,7 +9,7 @@ import (
+ 	"github.com/stretchr/testify/assert"
+ 	"github.com/stretchr/testify/require"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtnet "github.com/cometbft/cometbft/libs/net"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+@@ -63,7 +63,7 @@ func TestSignerRemoteRetryTCPOnly(t *testing.T) {
+ 
+ 	dialerEndpoint := NewSignerDialerEndpoint(
+ 		log.TestingLogger(),
+-		DialTCPFn(ln.Addr().String(), testTimeoutReadWrite, ed25519.GenPrivKey()),
++		DialTCPFn(ln.Addr().String(), testTimeoutReadWrite, mldsa65.GenPrivKey()),
+ 	)
+ 	SignerDialerEndpointTimeoutReadWrite(time.Millisecond)(dialerEndpoint)
+ 	SignerDialerEndpointConnRetries(retries)(dialerEndpoint)
+@@ -246,7 +246,7 @@ func newSignerListenerEndpoint(logger log.Logger, addr string, timeoutReadWrite
+ 		UnixListenerTimeoutReadWrite(timeoutReadWrite)(unixLn)
+ 		listener = unixLn
+ 	} else {
+-		tcpLn := NewTCPListener(ln, ed25519.GenPrivKey())
++		tcpLn := NewTCPListener(ln, mldsa65.GenPrivKey())
+ 		TCPListenerTimeoutAccept(testTimeoutAccept)(tcpLn)
+ 		TCPListenerTimeoutReadWrite(timeoutReadWrite)(tcpLn)
+ 		listener = tcpLn
+diff --git a/privval/socket_dialers_test.go b/privval/socket_dialers_test.go
+index f167a1dae..ee7dd4d00 100644
+--- a/privval/socket_dialers_test.go
++++ b/privval/socket_dialers_test.go
+@@ -8,7 +8,7 @@ import (
+ 	"github.com/stretchr/testify/assert"
+ 	"github.com/stretchr/testify/require"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ )
+ 
+ func getDialerTestCases(t *testing.T) []dialerTestCase {
+@@ -20,7 +20,7 @@ func getDialerTestCases(t *testing.T) []dialerTestCase {
+ 	return []dialerTestCase{
+ 		{
+ 			addr:   tcpAddr,
+-			dialer: DialTCPFn(tcpAddr, testTimeoutReadWrite, ed25519.GenPrivKey()),
++			dialer: DialTCPFn(tcpAddr, testTimeoutReadWrite, mldsa65.GenPrivKey()),
+ 		},
+ 		{
+ 			addr:   unixAddr,
+@@ -32,7 +32,7 @@ func getDialerTestCases(t *testing.T) []dialerTestCase {
+ func TestIsConnTimeoutForFundamentalTimeouts(t *testing.T) {
+ 	// Generate a networking timeout
+ 	tcpAddr := GetFreeLocalhostAddrPort()
+-	dialer := DialTCPFn(tcpAddr, time.Millisecond, ed25519.GenPrivKey())
++	dialer := DialTCPFn(tcpAddr, time.Millisecond, mldsa65.GenPrivKey())
+ 	_, err := dialer()
+ 	assert.Error(t, err)
+ 	assert.True(t, IsConnTimeout(err))
+@@ -40,7 +40,7 @@ func TestIsConnTimeoutForFundamentalTimeouts(t *testing.T) {
+ 
+ func TestIsConnTimeoutForWrappedConnTimeouts(t *testing.T) {
+ 	tcpAddr := GetFreeLocalhostAddrPort()
+-	dialer := DialTCPFn(tcpAddr, time.Millisecond, ed25519.GenPrivKey())
++	dialer := DialTCPFn(tcpAddr, time.Millisecond, mldsa65.GenPrivKey())
+ 	_, err := dialer()
+ 	assert.Error(t, err)
+ 	err = fmt.Errorf("%v: %w", err, ErrConnectionTimeout)
+diff --git a/privval/socket_listeners.go b/privval/socket_listeners.go
+index 6d406bd69..86ec744c1 100644
+--- a/privval/socket_listeners.go
++++ b/privval/socket_listeners.go
+@@ -4,7 +4,7 @@ import (
+ 	"net"
+ 	"time"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto"
+ 	p2pconn "github.com/cometbft/cometbft/p2p/conn"
+ )
+ 
+@@ -44,7 +44,7 @@ var _ net.Listener = (*TCPListener)(nil)
+ type TCPListener struct {
+ 	*net.TCPListener
+ 
+-	secretConnKey ed25519.PrivKey
++	secretConnKey crypto.PrivKey
+ 
+ 	timeoutAccept    time.Duration
+ 	timeoutReadWrite time.Duration
+@@ -52,7 +52,7 @@ type TCPListener struct {
+ 
+ // NewTCPListener returns a listener that accepts authenticated encrypted connections
+ // using the given secretConnKey and the default timeout values.
+-func NewTCPListener(ln net.Listener, secretConnKey ed25519.PrivKey) *TCPListener {
++func NewTCPListener(ln net.Listener, secretConnKey crypto.PrivKey) *TCPListener {
+ 	return &TCPListener{
+ 		TCPListener:      ln.(*net.TCPListener),
+ 		secretConnKey:    secretConnKey,
+diff --git a/privval/socket_listeners_test.go b/privval/socket_listeners_test.go
+index 28d94300d..ee906bf88 100644
+--- a/privval/socket_listeners_test.go
++++ b/privval/socket_listeners_test.go
+@@ -6,14 +6,14 @@ import (
+ 	"testing"
+ 	"time"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ )
+ 
+ //-------------------------------------------
+ // helper funcs
+ 
+-func newPrivKey() ed25519.PrivKey {
+-	return ed25519.GenPrivKey()
++func newPrivKey() mldsa65.PrivKey {
++	return mldsa65.GenPrivKey()
+ }
+ 
+ //-------------------------------------------
+diff --git a/privval/utils.go b/privval/utils.go
+index b7d84a9e9..70f814ea8 100644
+--- a/privval/utils.go
++++ b/privval/utils.go
+@@ -5,7 +5,7 @@ import (
+ 	"fmt"
+ 	"net"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtnet "github.com/cometbft/cometbft/libs/net"
+ )
+@@ -39,7 +39,7 @@ func NewSignerListener(listenAddr string, logger log.Logger) (*SignerListenerEnd
+ 		listener = NewUnixListener(ln)
+ 	case "tcp":
+ 		// TODO: persist this key so external signer can actually authenticate us
+-		listener = NewTCPListener(ln, ed25519.GenPrivKey())
++		listener = NewTCPListener(ln, mldsa65.GenPrivKey())
+ 	default:
+ 		return nil, fmt.Errorf(
+ 			"wrong listen address: expected either 'tcp' or 'unix' protocols, got %s",
+diff --git a/test/fuzz/p2p/addrbook/init-corpus/main.go b/test/fuzz/p2p/addrbook/init-corpus/main.go
+index 9087f49e4..1be943dbb 100644
+--- a/test/fuzz/p2p/addrbook/init-corpus/main.go
++++ b/test/fuzz/p2p/addrbook/init-corpus/main.go
+@@ -9,7 +9,7 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/p2p"
+ )
+ 
+@@ -30,7 +30,7 @@ func initCorpus(baseDir string) {
+ 	}
+ 
+ 	// create corpus
+-	privKey := ed25519.GenPrivKey()
++	privKey := mldsa65.GenPrivKey()
+ 	addrs := []*p2p.NetAddress{
+ 		{ID: p2p.PubKeyToID(privKey.PubKey()), IP: net.IPv4(0, 0, 0, 0), Port: 0},
+ 		{ID: p2p.PubKeyToID(privKey.PubKey()), IP: net.IPv4(127, 0, 0, 0), Port: 80},
+diff --git a/test/fuzz/p2p/pex/init-corpus/main.go b/test/fuzz/p2p/pex/init-corpus/main.go
+index 125afa62b..95eeba6d3 100644
+--- a/test/fuzz/p2p/pex/init-corpus/main.go
++++ b/test/fuzz/p2p/pex/init-corpus/main.go
+@@ -8,7 +8,7 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/p2p"
+ 	tmp2p "github.com/cometbft/cometbft/proto/tendermint/p2p"
+ )
+@@ -38,7 +38,7 @@ func initCorpus(rootDir string) {
+ 
+ 		// IPv4 addresses
+ 		for i := 0; i < n; i++ {
+-			privKey := ed25519.GenPrivKey()
++			privKey := mldsa65.GenPrivKey()
+ 			addr := fmt.Sprintf(
+ 				"%s@%v.%v.%v.%v:26656",
+ 				p2p.PubKeyToID(privKey.PubKey()),
+@@ -52,7 +52,7 @@ func initCorpus(rootDir string) {
+ 		}
+ 
+ 		// IPv6 addresses
+-		privKey := ed25519.GenPrivKey()
++		privKey := mldsa65.GenPrivKey()
+ 		ipv6a, err := p2p.NewNetAddressString(
+ 			fmt.Sprintf("%s@[ff02::1:114]:26656", p2p.PubKeyToID(privKey.PubKey())))
+ 		if err != nil {
+diff --git a/test/fuzz/p2p/pex/reactor_receive.go b/test/fuzz/p2p/pex/reactor_receive.go
+index 55831b238..78f82c59e 100644
+--- a/test/fuzz/p2p/pex/reactor_receive.go
++++ b/test/fuzz/p2p/pex/reactor_receive.go
+@@ -4,7 +4,7 @@ import (
+ 	"net"
+ 
+ 	"github.com/cometbft/cometbft/config"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	"github.com/cometbft/cometbft/libs/service"
+ 	"github.com/cometbft/cometbft/p2p"
+@@ -66,7 +66,7 @@ func newFuzzPeer() *fuzzPeer {
+ 	return fp
+ }
+ 
+-var privKey = ed25519.GenPrivKey()
++var privKey = mldsa65.GenPrivKey()
+ var nodeID = p2p.PubKeyToID(privKey.PubKey())
+ var defaultNodeInfo = p2p.DefaultNodeInfo{
+ 	ProtocolVersion: p2p.NewProtocolVersion(
+diff --git a/test/fuzz/p2p/secret_connection/read_write.go b/test/fuzz/p2p/secret_connection/read_write.go
+index 3510c4671..18d21db55 100644
+--- a/test/fuzz/p2p/secret_connection/read_write.go
++++ b/test/fuzz/p2p/secret_connection/read_write.go
+@@ -6,7 +6,7 @@ import (
+ 	"io"
+ 	"log"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/async"
+ 	sc "github.com/cometbft/cometbft/p2p/conn"
+ )
+@@ -56,9 +56,9 @@ func makeKVStoreConnPair() (fooConn, barConn kvstoreConn) {
+ func makeSecretConnPair() (fooSecConn, barSecConn *sc.SecretConnection) {
+ 	var (
+ 		fooConn, barConn = makeKVStoreConnPair()
+-		fooPrvKey        = ed25519.GenPrivKey()
++		fooPrvKey        = mldsa65.GenPrivKey()
+ 		fooPubKey        = fooPrvKey.PubKey()
+-		barPrvKey        = ed25519.GenPrivKey()
++		barPrvKey        = mldsa65.GenPrivKey()
+ 		barPubKey        = barPrvKey.PubKey()
+ 	)
+ 
+-- 
+2.56.1
+

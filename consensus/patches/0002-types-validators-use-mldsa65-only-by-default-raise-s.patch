@@ -1,0 +1,1454 @@
+From 8a0ecc21510643fa8330c3850bb9af78741890af Mon Sep 17 00:00:00 2001
+From: Quartz developers <noreply@quartz.invalid>
+Date: Tue, 8 Dec 2026 18:11:43 -0500
+Subject: [PATCH 2/3] types: validators use mldsa65 only by default, raise size
+ limits
+
+Make mldsa65 the only validator key type that is accepted by default and
+adapt all size limits that assumed 64-byte signatures.
+
+- default consensus params: validator.pub_key_types = ["mldsa65"]
+- genesis validation rejects validators whose key type is not listed in
+  validator.pub_key_types
+- FilePV (and therefore `cometbft init`, `gen-validator`, `testnet`) and
+  the mock validators generate mldsa65 keys
+- abci: add MlDsa65ValidatorUpdate; UpdateValidator defaults to mldsa65.
+  The ABCI protocol itself is unchanged, ValidatorUpdate.pub_key carries
+  the new PublicKey variant.
+- MaxSignatureSize: 64 -> 3309
+- MaxCommitSigBytes: 109 -> 3355, per-signature framing in
+  MaxCommitBytes: 2 -> 3, i.e. 3358 bytes per validator in a commit
+  (was 111)
+- test fixtures, the e2e test harness and tests are switched to mldsa65
+  and to the new sizes; a test covers a commit of 150 validators.
+
+ed25519 and secp256k1 stay available in the tree but are not used by any
+default.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ abci/example/kvstore/helpers.go            |  3 +-
+ abci/example/kvstore/persistent_kvstore.go |  2 +-
+ abci/types/pubkey.go                       | 37 +++++-----
+ config/toml.go                             | 16 ++---
+ evidence/pool_test.go                      |  6 +-
+ evidence/reactor_test.go                   |  6 +-
+ light/helpers_test.go                      |  6 +-
+ node/node_test.go                          |  4 +-
+ privval/file.go                            |  4 +-
+ privval/file_test.go                       | 10 +--
+ privval/msgs_test.go                       |  6 +-
+ rpc/client/evidence_test.go                |  6 +-
+ state/execution_test.go                    | 14 ++--
+ state/helpers_test.go                      |  8 +--
+ state/state_test.go                        | 30 ++++-----
+ state/store_test.go                        |  4 +-
+ state/tx_filter_test.go                    |  4 +-
+ state/validation_test.go                   |  6 +-
+ test/e2e/app/app.go                        |  2 +-
+ test/e2e/node/main.go                      |  4 +-
+ test/e2e/pkg/manifest.go                   |  2 +-
+ test/e2e/pkg/testnet.go                    | 11 +--
+ test/e2e/runner/setup.go                   |  4 +-
+ types/block.go                             | 13 ++--
+ types/block_test.go                        | 19 +++---
+ types/genesis.go                           |  8 +++
+ types/genesis_test.go                      | 35 ++++++++--
+ types/mldsa65_test.go                      | 78 ++++++++++++++++++++++
+ types/params.go                            |  7 +-
+ types/params_test.go                       | 64 +++++++++---------
+ types/priv_validator.go                    |  6 +-
+ types/protobuf_test.go                     | 12 ++--
+ types/signable.go                          | 11 ++-
+ types/validator_set_test.go                | 14 ++--
+ types/vote_test.go                         |  4 +-
+ 35 files changed, 299 insertions(+), 167 deletions(-)
+ create mode 100644 types/mldsa65_test.go
+
+diff --git a/abci/example/kvstore/helpers.go b/abci/example/kvstore/helpers.go
+index 373a0dedc..42ac93165 100644
+--- a/abci/example/kvstore/helpers.go
++++ b/abci/example/kvstore/helpers.go
+@@ -5,13 +5,14 @@ import (
+ 	"strings"
+ 
+ 	"github.com/cometbft/cometbft/abci/types"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+ )
+ 
+ // RandVal creates one random validator, with a key derived
+ // from the input value
+ func RandVal(i int) types.ValidatorUpdate {
+-	pubkey := cmtrand.Bytes(32)
++	pubkey := cmtrand.Bytes(mldsa65.PubKeySize)
+ 	power := cmtrand.Uint16() + 1
+ 	v := types.UpdateValidator(pubkey, int64(power), "")
+ 	return v
+diff --git a/abci/example/kvstore/persistent_kvstore.go b/abci/example/kvstore/persistent_kvstore.go
+index e06bfcff8..50240100a 100644
+--- a/abci/example/kvstore/persistent_kvstore.go
++++ b/abci/example/kvstore/persistent_kvstore.go
+@@ -236,7 +236,7 @@ func isValidatorTx(tx []byte) bool {
+ }
+ 
+ // format is "val:pubkey!power"
+-// pubkey is a base64-encoded 32-byte ed25519 key
++// pubkey is a base64-encoded 1952-byte mldsa65 key
+ func (app *PersistentKVStoreApplication) execValidatorTx(tx []byte) types.ResponseDeliverTx {
+ 	tx = tx[len(ValidatorSetChangePrefix):]
+ 
+diff --git a/abci/types/pubkey.go b/abci/types/pubkey.go
+index 8341c0898..0ea54e6bd 100644
+--- a/abci/types/pubkey.go
++++ b/abci/types/pubkey.go
+@@ -3,15 +3,15 @@ package types
+ import (
+ 	fmt "fmt"
+ 
++	"github.com/cometbft/cometbft/crypto"
+ 	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/secp256k1"
+ )
+ 
+-func Ed25519ValidatorUpdate(pk []byte, power int64) ValidatorUpdate {
+-	pke := ed25519.PubKey(pk)
+-
+-	pkp, err := cryptoenc.PubKeyToProto(pke)
++func validatorUpdate(pk crypto.PubKey, power int64) ValidatorUpdate {
++	pkp, err := cryptoenc.PubKeyToProto(pk)
+ 	if err != nil {
+ 		panic(err)
+ 	}
+@@ -23,21 +23,28 @@ func Ed25519ValidatorUpdate(pk []byte, power int64) ValidatorUpdate {
+ 	}
+ }
+ 
++// MlDsa65ValidatorUpdate returns a ValidatorUpdate carrying an ML-DSA-65
++// public key (1952 bytes).
++func MlDsa65ValidatorUpdate(pk []byte, power int64) ValidatorUpdate {
++	return validatorUpdate(mldsa65.PubKey(pk), power)
++}
++
++// Ed25519ValidatorUpdate returns a ValidatorUpdate carrying an ed25519 public
++// key. Ed25519 validators are not accepted by the default consensus params.
++func Ed25519ValidatorUpdate(pk []byte, power int64) ValidatorUpdate {
++	return validatorUpdate(ed25519.PubKey(pk), power)
++}
++
++// UpdateValidator builds a ValidatorUpdate for the given key type. The empty
++// key type means mldsa65.
+ func UpdateValidator(pk []byte, power int64, keyType string) ValidatorUpdate {
+ 	switch keyType {
+-	case "", ed25519.KeyType:
++	case "", mldsa65.KeyType:
++		return MlDsa65ValidatorUpdate(pk, power)
++	case ed25519.KeyType:
+ 		return Ed25519ValidatorUpdate(pk, power)
+ 	case secp256k1.KeyType:
+-		pke := secp256k1.PubKey(pk)
+-		pkp, err := cryptoenc.PubKeyToProto(pke)
+-		if err != nil {
+-			panic(err)
+-		}
+-		return ValidatorUpdate{
+-			// Address:
+-			PubKey: pkp,
+-			Power:  power,
+-		}
++		return validatorUpdate(secp256k1.PubKey(pk), power)
+ 	default:
+ 		panic(fmt.Sprintf("key type %s not supported", keyType))
+ 	}
+diff --git a/config/toml.go b/config/toml.go
+index 21f7e6024..7b5937997 100644
+--- a/config/toml.go
++++ b/config/toml.go
+@@ -627,7 +627,7 @@ var testGenesisFmt = `{
+ 		},
+ 		"validator": {
+ 			"pub_key_types": [
+-				"ed25519"
++				"mldsa65"
+ 			]
+ 		},
+ 		"version": {}
+@@ -635,8 +635,8 @@ var testGenesisFmt = `{
+   "validators": [
+     {
+       "pub_key": {
+-        "type": "tendermint/PubKeyEd25519",
+-        "value":"AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="
++        "type": "tendermint/PubKeyMlDsa65",
++        "value":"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"
+       },
+       "power": "10",
+       "name": ""
+@@ -646,14 +646,14 @@ var testGenesisFmt = `{
+ }`
+ 
+ var testPrivValidatorKey = `{
+-  "address": "A3258DCBF45DCA0DF052981870F2D1441A36D145",
++  "address": "95A9341F2A7B5B053202DA2CCD574D205AF5DA28",
+   "pub_key": {
+-    "type": "tendermint/PubKeyEd25519",
+-    "value": "AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="
++    "type": "tendermint/PubKeyMlDsa65",
++    "value": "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"
+   },
+   "priv_key": {
+-    "type": "tendermint/PrivKeyEd25519",
+-    "value": "EVkqJO/jIXp3rkASXfh9YnyToYXRXhBr6g9cQVxPFnQBP/5povV4HTjvsy530kybxKHwEi85iU8YL0qQhSYVoQ=="
++    "type": "tendermint/PrivKeyMlDsa65",
++    "value": "zG7pfBzRaN9OWTIF3bZ0xRnSSU6Mi8p62dZoknXDDMY="
+   }
+ }`
+ 
+diff --git a/evidence/pool_test.go b/evidence/pool_test.go
+index 56377a75a..abe67c1a4 100644
+--- a/evidence/pool_test.go
++++ b/evidence/pool_test.go
+@@ -32,7 +32,7 @@ const evidenceChainID = "test_chain"
+ 
+ var (
+ 	defaultEvidenceTime           = time.Date(2019, 1, 1, 0, 0, 0, 0, time.UTC)
+-	defaultEvidenceMaxBytes int64 = 1000
++	defaultEvidenceMaxBytes int64 = 20000
+ )
+ 
+ func TestEvidencePoolBasic(t *testing.T) {
+@@ -82,7 +82,7 @@ func TestEvidencePoolBasic(t *testing.T) {
+ 	next := pool.EvidenceFront()
+ 	assert.Equal(t, ev, next.Value.(types.Evidence))
+ 
+-	const evidenceBytes int64 = 372
++	const evidenceBytes int64 = 6864
+ 	evs, size = pool.PendingEvidence(evidenceBytes)
+ 	assert.Equal(t, 1, len(evs))
+ 	assert.Equal(t, evidenceBytes, size) // check that the size of the single evidence in bytes is correct
+@@ -377,7 +377,7 @@ func initializeStateFromValidatorSet(valSet *types.ValidatorSet, height int64) s
+ 			Evidence: types.EvidenceParams{
+ 				MaxAgeNumBlocks: 20,
+ 				MaxAgeDuration:  20 * time.Minute,
+-				MaxBytes:        1000,
++				MaxBytes:        20000,
+ 			},
+ 		},
+ 	}
+diff --git a/evidence/reactor_test.go b/evidence/reactor_test.go
+index 25aaa1479..16497059e 100644
+--- a/evidence/reactor_test.go
++++ b/evidence/reactor_test.go
+@@ -164,7 +164,7 @@ func TestReactorsGossipNoCommittedEvidence(t *testing.T) {
+ 	time.Sleep(300 * time.Millisecond)
+ 
+ 	// the second pool should only have received the first evidence because it is behind
+-	peerEv, _ := pools[1].PendingEvidence(10000)
++	peerEv, _ := pools[1].PendingEvidence(20000)
+ 	assert.EqualValues(t, []types.Evidence{evList[0]}, peerEv)
+ 
+ 	// the last evidence is committed and the second reactor catches up in state to the first
+@@ -184,7 +184,7 @@ func TestReactorsGossipNoCommittedEvidence(t *testing.T) {
+ 	// wait to see that only two evidence is sent
+ 	time.Sleep(300 * time.Millisecond)
+ 
+-	peerEv, _ = pools[1].PendingEvidence(1000)
++	peerEv, _ = pools[1].PendingEvidence(20000)
+ 	assert.EqualValues(t, []types.Evidence{evList[0], evList[1]}, peerEv)
+ }
+ 
+@@ -308,7 +308,7 @@ func _waitForEvidence(
+ 	var evList []types.Evidence
+ 	currentPoolSize := 0
+ 	for currentPoolSize != len(evs) {
+-		evList, _ = evpool.PendingEvidence(int64(len(evs) * 500)) // each evidence should not be more than 500 bytes
++		evList, _ = evpool.PendingEvidence(int64(len(evs) * 7000)) // each evidence should not be more than 7000 bytes
+ 		currentPoolSize = len(evList)
+ 		time.Sleep(time.Millisecond * 100)
+ 	}
+diff --git a/light/helpers_test.go b/light/helpers_test.go
+index e4bf52c74..ac27129f0 100644
+--- a/light/helpers_test.go
++++ b/light/helpers_test.go
+@@ -4,7 +4,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+ 	cmtversion "github.com/cometbft/cometbft/proto/tendermint/version"
+@@ -26,7 +26,7 @@ type privKeys []crypto.PrivKey
+ func genPrivKeys(n int) privKeys {
+ 	res := make(privKeys, n)
+ 	for i := range res {
+-		res[i] = ed25519.GenPrivKey()
++		res[i] = mldsa65.GenPrivKey()
+ 	}
+ 	return res
+ }
+@@ -35,7 +35,7 @@ func genPrivKeys(n int) privKeys {
+ // func (pkz privKeys) Change(i int) privKeys {
+ // 	res := make(privKeys, len(pkz))
+ // 	copy(res, pkz)
+-// 	res[i] = ed25519.GenPrivKey()
++// 	res[i] = mldsa65.GenPrivKey()
+ // 	return res
+ // }
+ 
+diff --git a/node/node_test.go b/node/node_test.go
+index ea22a157f..764246cae 100644
+--- a/node/node_test.go
++++ b/node/node_test.go
+@@ -16,7 +16,7 @@ import (
+ 
+ 	"github.com/cometbft/cometbft/abci/example/kvstore"
+ 	cfg "github.com/cometbft/cometbft/config"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/evidence"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+@@ -141,7 +141,7 @@ func TestNodeSetPrivValTCP(t *testing.T) {
+ 	defer os.RemoveAll(config.RootDir)
+ 	config.BaseConfig.PrivValidatorListenAddr = addr
+ 
+-	dialer := privval.DialTCPFn(addr, 100*time.Millisecond, ed25519.GenPrivKey())
++	dialer := privval.DialTCPFn(addr, 100*time.Millisecond, mldsa65.GenPrivKey())
+ 	dialerEndpoint := privval.NewSignerDialerEndpoint(
+ 		log.TestingLogger(),
+ 		dialer,
+diff --git a/privval/file.go b/privval/file.go
+index 8527c60e0..202ae7fc3 100644
+--- a/privval/file.go
++++ b/privval/file.go
+@@ -10,7 +10,7 @@ import (
+ 	"github.com/cosmos/gogoproto/proto"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
+ 	cmtjson "github.com/cometbft/cometbft/libs/json"
+ 	cmtos "github.com/cometbft/cometbft/libs/os"
+@@ -170,7 +170,7 @@ func NewFilePV(privKey crypto.PrivKey, keyFilePath, stateFilePath string) *FileP
+ // GenFilePV generates a new validator with randomly generated private key
+ // and sets the filePaths, but does not call Save().
+ func GenFilePV(keyFilePath, stateFilePath string) *FilePV {
+-	return NewFilePV(ed25519.GenPrivKey(), keyFilePath, stateFilePath)
++	return NewFilePV(mldsa65.GenPrivKey(), keyFilePath, stateFilePath)
+ }
+ 
+ // LoadFilePV loads a FilePV from the filePaths.  The FilePV handles double
+diff --git a/privval/file_test.go b/privval/file_test.go
+index dc09cea26..24d4da51c 100644
+--- a/privval/file_test.go
++++ b/privval/file_test.go
+@@ -10,7 +10,7 @@ import (
+ 	"github.com/stretchr/testify/assert"
+ 	"github.com/stretchr/testify/require"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	cmtjson "github.com/cometbft/cometbft/libs/json"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+@@ -28,6 +28,8 @@ func TestGenLoadValidator(t *testing.T) {
+ 	require.Nil(t, err)
+ 
+ 	privVal := GenFilePV(tempKeyFile.Name(), tempStateFile.Name())
++	assert.Equal(mldsa65.KeyType, privVal.Key.PrivKey.Type(), "generated validator keys must be mldsa65")
++	assert.Equal(mldsa65.KeyType, privVal.Key.PubKey.Type())
+ 
+ 	height := int64(100)
+ 	privVal.LastSignState.Height = height
+@@ -120,7 +122,7 @@ func TestUnmarshalValidatorKey(t *testing.T) {
+ 	assert, require := assert.New(t), require.New(t)
+ 
+ 	// create some fixed values
+-	privKey := ed25519.GenPrivKey()
++	privKey := mldsa65.GenPrivKey()
+ 	pubKey := privKey.PubKey()
+ 	addr := pubKey.Address()
+ 	pubBytes := pubKey.Bytes()
+@@ -131,11 +133,11 @@ func TestUnmarshalValidatorKey(t *testing.T) {
+ 	serialized := fmt.Sprintf(`{
+   "address": "%s",
+   "pub_key": {
+-    "type": "tendermint/PubKeyEd25519",
++    "type": "tendermint/PubKeyMlDsa65",
+     "value": "%s"
+   },
+   "priv_key": {
+-    "type": "tendermint/PrivKeyEd25519",
++    "type": "tendermint/PrivKeyMlDsa65",
+     "value": "%s"
+   }
+ }`, addr, pubB64, privB64)
+diff --git a/privval/msgs_test.go b/privval/msgs_test.go
+index 871d8a77f..8260847a4 100644
+--- a/privval/msgs_test.go
++++ b/privval/msgs_test.go
+@@ -9,8 +9,8 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	cryptoproto "github.com/cometbft/cometbft/proto/tendermint/crypto"
+ 	privproto "github.com/cometbft/cometbft/proto/tendermint/privval"
+@@ -59,7 +59,7 @@ func exampleProposal() *types.Proposal {
+ 
+ //nolint:lll // ignore line length for tests
+ func TestPrivvalVectors(t *testing.T) {
+-	pk := ed25519.GenPrivKeyFromSecret([]byte("it's a secret")).PubKey()
++	pk := mldsa65.GenPrivKeyFromSecret([]byte("it's a secret")).PubKey()
+ 	ppk, err := cryptoenc.PubKeyToProto(pk)
+ 	require.NoError(t, err)
+ 
+@@ -82,7 +82,7 @@ func TestPrivvalVectors(t *testing.T) {
+ 		{"ping request", &privproto.PingRequest{}, "3a00"},
+ 		{"ping response", &privproto.PingResponse{}, "4200"},
+ 		{"pubKey request", &privproto.PubKeyRequest{}, "0a00"},
+-		{"pubKey response", &privproto.PubKeyResponse{PubKey: ppk, Error: nil}, "12240a220a20556a436f1218d30942efe798420f51dc9b6a311b929c578257457d05c5fcf230"},
++		{"pubKey response", &privproto.PubKeyResponse{PubKey: ppk, Error: nil}, "12a60f" + "0aa30f" + "22a00f" + hex.EncodeToString(pk.Bytes())},
+ 		{"pubKey response with error", &privproto.PubKeyResponse{PubKey: cryptoproto.PublicKey{}, Error: remoteError}, "12140a0012100801120c697427732061206572726f72"},
+ 		{"Vote Request", &privproto.SignVoteRequest{Vote: votepb}, "1a760a74080110031802224a0a208b01023386c371778ecb6368573e539afc3cc860ec3a2f614e54fe5652f4fc80122608c0843d122072db3d959635dff1bb567bedaa70573392c5159666a3f8caf11e413aac52207a2a0608f49a8ded0532146af1f4111082efb388211bc72c55bcd61e9ac3d538d5bb03"},
+ 		{"Vote Response", &privproto.SignedVoteResponse{Vote: *votepb, Error: nil}, "22760a74080110031802224a0a208b01023386c371778ecb6368573e539afc3cc860ec3a2f614e54fe5652f4fc80122608c0843d122072db3d959635dff1bb567bedaa70573392c5159666a3f8caf11e413aac52207a2a0608f49a8ded0532146af1f4111082efb388211bc72c55bcd61e9ac3d538d5bb03"},
+diff --git a/rpc/client/evidence_test.go b/rpc/client/evidence_test.go
+index f40940054..205e7bbc9 100644
+--- a/rpc/client/evidence_test.go
++++ b/rpc/client/evidence_test.go
+@@ -10,8 +10,8 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	abci "github.com/cometbft/cometbft/abci/types"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+ 	"github.com/cometbft/cometbft/privval"
+@@ -134,8 +134,8 @@ func TestBroadcastEvidence_DuplicateVoteEvidence(t *testing.T) {
+ 		err = client.WaitForHeight(c, status.SyncInfo.LatestBlockHeight+2, nil)
+ 		require.NoError(t, err)
+ 
+-		ed25519pub := pv.Key.PubKey.(ed25519.PubKey)
+-		rawpub := ed25519pub.Bytes()
++		mldsa65pub := pv.Key.PubKey.(mldsa65.PubKey)
++		rawpub := mldsa65pub.Bytes()
+ 		result2, err := c.ABCIQuery(context.Background(), "/val", rawpub)
+ 		require.NoError(t, err)
+ 		qres := result2.Response
+diff --git a/state/execution_test.go b/state/execution_test.go
+index 99ba35b02..8a732a5b6 100644
+--- a/state/execution_test.go
++++ b/state/execution_test.go
+@@ -14,8 +14,8 @@ import (
+ 	abci "github.com/cometbft/cometbft/abci/types"
+ 	abcimocks "github.com/cometbft/cometbft/abci/types/mocks"
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	"github.com/cometbft/cometbft/internal/test"
+ 	"github.com/cometbft/cometbft/libs/log"
+@@ -338,14 +338,14 @@ func TestProcessProposal(t *testing.T) {
+ }
+ 
+ func TestValidateValidatorUpdates(t *testing.T) {
+-	pubkey1 := ed25519.GenPrivKey().PubKey()
+-	pubkey2 := ed25519.GenPrivKey().PubKey()
++	pubkey1 := mldsa65.GenPrivKey().PubKey()
++	pubkey2 := mldsa65.GenPrivKey().PubKey()
+ 	pk1, err := cryptoenc.PubKeyToProto(pubkey1)
+ 	assert.NoError(t, err)
+ 	pk2, err := cryptoenc.PubKeyToProto(pubkey2)
+ 	assert.NoError(t, err)
+ 
+-	defaultValidatorParams := types.ValidatorParams{PubKeyTypes: []string{types.ABCIPubKeyTypeEd25519}}
++	defaultValidatorParams := types.ValidatorParams{PubKeyTypes: []string{types.ABCIPubKeyTypeMlDsa65}}
+ 
+ 	testCases := []struct {
+ 		name string
+@@ -395,9 +395,9 @@ func TestValidateValidatorUpdates(t *testing.T) {
+ }
+ 
+ func TestUpdateValidators(t *testing.T) {
+-	pubkey1 := ed25519.GenPrivKey().PubKey()
++	pubkey1 := mldsa65.GenPrivKey().PubKey()
+ 	val1 := types.NewValidator(pubkey1, 10)
+-	pubkey2 := ed25519.GenPrivKey().PubKey()
++	pubkey2 := mldsa65.GenPrivKey().PubKey()
+ 	val2 := types.NewValidator(pubkey2, 20)
+ 
+ 	pk, err := cryptoenc.PubKeyToProto(pubkey1)
+@@ -521,7 +521,7 @@ func TestEndBlockValidatorUpdates(t *testing.T) {
+ 	require.NoError(t, err)
+ 	blockID := types.BlockID{Hash: block.Hash(), PartSetHeader: bps.Header()}
+ 
+-	pubkey := ed25519.GenPrivKey().PubKey()
++	pubkey := mldsa65.GenPrivKey().PubKey()
+ 	pk, err := cryptoenc.PubKeyToProto(pubkey)
+ 	require.NoError(t, err)
+ 	app.ValidatorUpdates = []abci.ValidatorUpdate{
+diff --git a/state/helpers_test.go b/state/helpers_test.go
+index 588044a9a..0423052b4 100644
+--- a/state/helpers_test.go
++++ b/state/helpers_test.go
+@@ -11,7 +11,7 @@ import (
+ 
+ 	abci "github.com/cometbft/cometbft/abci/types"
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/internal/test"
+ 	cmtstate "github.com/cometbft/cometbft/proto/tendermint/state"
+ 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+@@ -112,7 +112,7 @@ func makeState(nVals, height int) (sm.State, dbm.DB, map[string]types.PrivValida
+ 	privVals := make(map[string]types.PrivValidator, nVals)
+ 	for i := 0; i < nVals; i++ {
+ 		secret := []byte(fmt.Sprintf("test%d", i))
+-		pk := ed25519.GenPrivKeyFromSecret(secret)
++		pk := mldsa65.GenPrivKeyFromSecret(secret)
+ 		valAddr := pk.PubKey().Address()
+ 		vals[i] = types.GenesisValidator{
+ 			Address: valAddr,
+@@ -150,7 +150,7 @@ func makeState(nVals, height int) (sm.State, dbm.DB, map[string]types.PrivValida
+ func genValSet(size int) *types.ValidatorSet {
+ 	vals := make([]*types.Validator, size)
+ 	for i := 0; i < size; i++ {
+-		vals[i] = types.NewValidator(ed25519.GenPrivKey().PubKey(), 10)
++		vals[i] = types.NewValidator(mldsa65.GenPrivKey().PubKey(), 10)
+ 	}
+ 	return types.NewValidatorSet(vals)
+ }
+@@ -220,7 +220,7 @@ func makeHeaderPartsResponsesParams(
+ }
+ 
+ func randomGenesisDoc() *types.GenesisDoc {
+-	pubkey := ed25519.GenPrivKey().PubKey()
++	pubkey := mldsa65.GenPrivKey().PubKey()
+ 	return &types.GenesisDoc{
+ 		GenesisTime: cmttime.Now(),
+ 		ChainID:     "abc",
+diff --git a/state/state_test.go b/state/state_test.go
+index 7bb593238..c15f7cab5 100644
+--- a/state/state_test.go
++++ b/state/state_test.go
+@@ -16,8 +16,8 @@ import (
+ 
+ 	abci "github.com/cometbft/cometbft/abci/types"
+ 	cfg "github.com/cometbft/cometbft/config"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+ 	cmtstate "github.com/cometbft/cometbft/proto/tendermint/state"
+ 	sm "github.com/cometbft/cometbft/state"
+@@ -117,7 +117,7 @@ func TestABCIResponsesSaveLoad1(t *testing.T) {
+ 	abciResponses.DeliverTxs[0] = &abci.ResponseDeliverTx{Data: []byte("foo"), Events: nil}
+ 	abciResponses.DeliverTxs[1] = &abci.ResponseDeliverTx{Data: []byte("bar"), Log: "ok", Events: nil}
+ 	abciResponses.EndBlock = &abci.ResponseEndBlock{ValidatorUpdates: []abci.ValidatorUpdate{
+-		types.TM2PB.NewValidatorUpdate(ed25519.GenPrivKey().PubKey(), 10),
++		types.TM2PB.NewValidatorUpdate(mldsa65.GenPrivKey().PubKey(), 10),
+ 	}}
+ 
+ 	err = stateStore.SaveABCIResponses(block.Height, abciResponses)
+@@ -397,7 +397,7 @@ func genValSetWithPowers(powers []int64) *types.ValidatorSet {
+ 	totalVotePower := int64(0)
+ 	for i := 0; i < size; i++ {
+ 		totalVotePower += powers[i]
+-		val := types.NewValidator(ed25519.GenPrivKey().PubKey(), powers[i])
++		val := types.NewValidator(mldsa65.GenPrivKey().PubKey(), powers[i])
+ 		val.ProposerPriority = cmtrand.Int64()
+ 		vals[i] = val
+ 	}
+@@ -448,7 +448,7 @@ func TestProposerPriorityDoesNotGetResetToZero(t *testing.T) {
+ 	tearDown, _, state := setupTestCase(t)
+ 	defer tearDown(t)
+ 	val1VotingPower := int64(10)
+-	val1PubKey := ed25519.GenPrivKey().PubKey()
++	val1PubKey := mldsa65.GenPrivKey().PubKey()
+ 	val1 := &types.Validator{Address: val1PubKey.Address(), PubKey: val1PubKey, VotingPower: val1VotingPower}
+ 
+ 	state.Validators = types.NewValidatorSet([]*types.Validator{val1})
+@@ -475,7 +475,7 @@ func TestProposerPriorityDoesNotGetResetToZero(t *testing.T) {
+ 	assert.Equal(t, 0+val1VotingPower-curTotal, updatedState.NextValidators.Validators[0].ProposerPriority)
+ 
+ 	// add a validator
+-	val2PubKey := ed25519.GenPrivKey().PubKey()
++	val2PubKey := mldsa65.GenPrivKey().PubKey()
+ 	val2VotingPower := int64(100)
+ 	fvp, err := cryptoenc.PubKeyToProto(val2PubKey)
+ 	require.NoError(t, err)
+@@ -565,7 +565,7 @@ func TestProposerPriorityProposerAlternates(t *testing.T) {
+ 	tearDown, _, state := setupTestCase(t)
+ 	defer tearDown(t)
+ 	val1VotingPower := int64(10)
+-	val1PubKey := ed25519.GenPrivKey().PubKey()
++	val1PubKey := mldsa65.GenPrivKey().PubKey()
+ 	val1 := &types.Validator{Address: val1PubKey.Address(), PubKey: val1PubKey, VotingPower: val1VotingPower}
+ 
+ 	// reset state validators to above validator
+@@ -597,7 +597,7 @@ func TestProposerPriorityProposerAlternates(t *testing.T) {
+ 	assert.Equal(t, val1PubKey.Address(), updatedState.NextValidators.Proposer.Address)
+ 
+ 	// add a validator with the same voting power as the first
+-	val2PubKey := ed25519.GenPrivKey().PubKey()
++	val2PubKey := mldsa65.GenPrivKey().PubKey()
+ 	fvp, err := cryptoenc.PubKeyToProto(val2PubKey)
+ 	require.NoError(t, err)
+ 	updateAddVal := abci.ValidatorUpdate{PubKey: fvp, Power: val1VotingPower}
+@@ -740,7 +740,7 @@ func TestLargeGenesisValidator(t *testing.T) {
+ 	defer tearDown(t)
+ 
+ 	genesisVotingPower := types.MaxTotalVotingPower / 1000
+-	genesisPubKey := ed25519.GenPrivKey().PubKey()
++	genesisPubKey := mldsa65.GenPrivKey().PubKey()
+ 	// fmt.Println("genesis addr: ", genesisPubKey.Address())
+ 	genesisVal := &types.Validator{
+ 		Address:     genesisPubKey.Address(),
+@@ -785,7 +785,7 @@ func TestLargeGenesisValidator(t *testing.T) {
+ 	// let the genesis validator "unbond",
+ 	// see how long it takes until the effect wears off and both begin to alternate
+ 	// see: https://github.com/tendermint/tendermint/issues/2960
+-	firstAddedValPubKey := ed25519.GenPrivKey().PubKey()
++	firstAddedValPubKey := mldsa65.GenPrivKey().PubKey()
+ 	firstAddedValVotingPower := int64(10)
+ 	fvp, err := cryptoenc.PubKeyToProto(firstAddedValPubKey)
+ 	require.NoError(t, err)
+@@ -843,7 +843,7 @@ func TestLargeGenesisValidator(t *testing.T) {
+ 
+ 	// add 10 validators with the same voting power as the one added directly after genesis:
+ 	for i := 0; i < 10; i++ {
+-		addedPubKey := ed25519.GenPrivKey().PubKey()
++		addedPubKey := mldsa65.GenPrivKey().PubKey()
+ 		ap, err := cryptoenc.PubKeyToProto(addedPubKey)
+ 		require.NoError(t, err)
+ 		addedVal := abci.ValidatorUpdate{PubKey: ap, Power: firstAddedValVotingPower}
+@@ -993,7 +993,7 @@ func TestManyValidatorChangesSaveLoad(t *testing.T) {
+ 
+ 	_, valOld := state.Validators.GetByIndex(0)
+ 	pubkeyOld := valOld.PubKey
+-	pubkey := ed25519.GenPrivKey().PubKey()
++	pubkey := mldsa65.GenPrivKey().PubKey()
+ 
+ 	// Swap the first validator with a new one (validator set size stays the same).
+ 	header, blockID, responses := makeHeaderPartsResponsesValPubKeyChange(t, state, pubkey)
+@@ -1147,9 +1147,9 @@ func TestStateProto(t *testing.T) {
+ }
+ 
+ func TestMedianTime(t *testing.T) {
+-	val1 := types.NewValidator(ed25519.GenPrivKey().PubKey(), 30)
+-	val2 := types.NewValidator(ed25519.GenPrivKey().PubKey(), 30)
+-	val3 := types.NewValidator(ed25519.GenPrivKey().PubKey(), 30)
++	val1 := types.NewValidator(mldsa65.GenPrivKey().PubKey(), 30)
++	val2 := types.NewValidator(mldsa65.GenPrivKey().PubKey(), 30)
++	val3 := types.NewValidator(mldsa65.GenPrivKey().PubKey(), 30)
+ 
+ 	vals := types.NewValidatorSet([]*types.Validator{val1, val2, val3})
+ 
+@@ -1182,7 +1182,7 @@ func TestMedianTime(t *testing.T) {
+ 	})
+ 
+ 	t.Run("validator not in validator set", func(t *testing.T) {
+-		unknownVal := ed25519.GenPrivKey().PubKey().Address()
++		unknownVal := mldsa65.GenPrivKey().PubKey().Address()
+ 		now := time.Now()
+ 		commit := &types.Commit{
+ 			Height: 1,
+diff --git a/state/store_test.go b/state/store_test.go
+index a8f38be2d..6a9057607 100644
+--- a/state/store_test.go
++++ b/state/store_test.go
+@@ -12,7 +12,7 @@ import (
+ 
+ 	abci "github.com/cometbft/cometbft/abci/types"
+ 	cfg "github.com/cometbft/cometbft/config"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtstate "github.com/cometbft/cometbft/proto/tendermint/state"
+ 	sm "github.com/cometbft/cometbft/state"
+ 	"github.com/cometbft/cometbft/types"
+@@ -111,7 +111,7 @@ func TestPruneStates(t *testing.T) {
+ 			stateStore := sm.NewStore(db, sm.StoreOptions{
+ 				DiscardABCIResponses: false,
+ 			})
+-			pk := ed25519.GenPrivKey().PubKey()
++			pk := mldsa65.GenPrivKey().PubKey()
+ 
+ 			// Generate a bunch of state data. Validators change for heights ending with 3, and
+ 			// parameters when ending with 5.
+diff --git a/state/tx_filter_test.go b/state/tx_filter_test.go
+index 4c5384720..f05549a9e 100644
+--- a/state/tx_filter_test.go
++++ b/state/tx_filter_test.go
+@@ -16,7 +16,9 @@ import (
+ 
+ func TestTxFilter(t *testing.T) {
+ 	genDoc := randomGenesisDoc()
+-	genDoc.ConsensusParams.Block.MaxBytes = 3000
++	// 3000 bytes + the size difference between an ML-DSA-65 and an ed25519
++	// commit signature (one validator).
++	genDoc.ConsensusParams.Block.MaxBytes = 3000 + 3247
+ 	genDoc.ConsensusParams.Evidence.MaxBytes = 1500
+ 
+ 	// Max size of Txs is much smaller than size of block,
+diff --git a/state/validation_test.go b/state/validation_test.go
+index e81ac9a91..2198b5086 100644
+--- a/state/validation_test.go
++++ b/state/validation_test.go
+@@ -9,7 +9,7 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	abci "github.com/cometbft/cometbft/abci/types"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	"github.com/cometbft/cometbft/internal/test"
+ 	"github.com/cometbft/cometbft/libs/log"
+@@ -82,7 +82,7 @@ func TestValidateBlockHeader(t *testing.T) {
+ 		{"LastResultsHash wrong", func(block *types.Block) { block.LastResultsHash = wrongHash }},
+ 
+ 		{"EvidenceHash wrong", func(block *types.Block) { block.EvidenceHash = wrongHash }},
+-		{"Proposer wrong", func(block *types.Block) { block.ProposerAddress = ed25519.GenPrivKey().PubKey().Address() }},
++		{"Proposer wrong", func(block *types.Block) { block.ProposerAddress = mldsa65.GenPrivKey().PubKey().Address() }},
+ 		{"Proposer invalid", func(block *types.Block) { block.ProposerAddress = []byte("wrong size") }},
+ 	}
+ 
+@@ -443,7 +443,7 @@ func TestValidateBlockInvalidCommit(t *testing.T) {
+ 		height := int64(3)
+ 
+ 		// Create a commit where only unknown validators have BlockIDFlagCommit
+-		unknownVal := ed25519.GenPrivKey()
++		unknownVal := mldsa65.GenPrivKey()
+ 		now := time.Now()
+ 
+ 		invalidCommit := &types.Commit{
+diff --git a/test/e2e/app/app.go b/test/e2e/app/app.go
+index ed79243b0..856a9f6ce 100644
+--- a/test/e2e/app/app.go
++++ b/test/e2e/app/app.go
+@@ -49,7 +49,7 @@ type Config struct {
+ 	RetainBlocks uint64 `toml:"retain_blocks"`
+ 
+ 	// KeyType sets the curve that will be used by validators.
+-	// Options are ed25519 & secp256k1
++	// Options are mldsa65 (default), ed25519 & secp256k1
+ 	KeyType string `toml:"key_type"`
+ 
+ 	// PersistInterval specifies the height interval at which the application
+diff --git a/test/e2e/node/main.go b/test/e2e/node/main.go
+index 086701d6d..60f034698 100644
+--- a/test/e2e/node/main.go
++++ b/test/e2e/node/main.go
+@@ -14,7 +14,7 @@ import (
+ 
+ 	"github.com/cometbft/cometbft/abci/server"
+ 	"github.com/cometbft/cometbft/config"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtflags "github.com/cometbft/cometbft/libs/cli/flags"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtnet "github.com/cometbft/cometbft/libs/net"
+@@ -203,7 +203,7 @@ func startSigner(cfg *Config) error {
+ 	var dialFn privval.SocketDialer
+ 	switch protocol {
+ 	case "tcp":
+-		dialFn = privval.DialTCPFn(address, 3*time.Second, ed25519.GenPrivKey())
++		dialFn = privval.DialTCPFn(address, 3*time.Second, mldsa65.GenPrivKey())
+ 	case "unix":
+ 		dialFn = privval.DialUnixFn(address)
+ 	default:
+diff --git a/test/e2e/pkg/manifest.go b/test/e2e/pkg/manifest.go
+index 2ca6399a8..171b8fe8c 100644
+--- a/test/e2e/pkg/manifest.go
++++ b/test/e2e/pkg/manifest.go
+@@ -49,7 +49,7 @@ type Manifest struct {
+ 	Nodes map[string]*ManifestNode `toml:"node"`
+ 
+ 	// KeyType sets the curve that will be used by validators.
+-	// Options are ed25519 & secp256k1
++	// Options are mldsa65 (default), ed25519 & secp256k1
+ 	KeyType string `toml:"key_type"`
+ 
+ 	// Evidence indicates the amount of evidence that will be injected into the
+diff --git a/test/e2e/pkg/testnet.go b/test/e2e/pkg/testnet.go
+index ecc9a5c16..1002f398a 100644
+--- a/test/e2e/pkg/testnet.go
++++ b/test/e2e/pkg/testnet.go
+@@ -17,6 +17,7 @@ import (
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+ 	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/secp256k1"
+ 	rpchttp "github.com/cometbft/cometbft/rpc/client/http"
+ 
+@@ -200,7 +201,7 @@ func LoadTestnet(manifest Manifest, fname string, ifd InfrastructureData) (*Test
+ 			Version:          v,
+ 			Testnet:          testnet,
+ 			PrivvalKey:       keyGen.Generate(manifest.KeyType),
+-			NodeKey:          keyGen.Generate("ed25519"),
++			NodeKey:          keyGen.Generate("mldsa65"),
+ 			IP:               ind.IPAddress,
+ 			ProxyPort:        proxyPortGen.Next(),
+ 			Mode:             ModeValidator,
+@@ -299,7 +300,7 @@ func LoadTestnet(manifest Manifest, fname string, ifd InfrastructureData) (*Test
+ 	for heightStr, validators := range manifest.ValidatorUpdates {
+ 		height, err := strconv.Atoi(heightStr)
+ 		if err != nil {
+-			return nil, fmt.Errorf("invalid validator update height %q: %w", height, err)
++			return nil, fmt.Errorf("invalid validator update height %v: %w", height, err)
+ 		}
+ 		valUpdate := map[*Node]int64{}
+ 		for name, power := range validators {
+@@ -541,7 +542,7 @@ func (n Node) Stateless() bool {
+ 	return n.Mode == ModeLight || n.Mode == ModeSeed
+ }
+ 
+-// keyGenerator generates pseudorandom Ed25519 keys based on a seed.
++// keyGenerator generates pseudorandom keys based on a seed.
+ type keyGenerator struct {
+ 	random *rand.Rand
+ }
+@@ -562,7 +563,9 @@ func (g *keyGenerator) Generate(keyType string) crypto.PrivKey {
+ 	switch keyType {
+ 	case "secp256k1":
+ 		return secp256k1.GenPrivKeySecp256k1(seed)
+-	case "", "ed25519":
++	case "", "mldsa65":
++		return mldsa65.GenPrivKeyFromSecret(seed)
++	case "ed25519":
+ 		return ed25519.GenPrivKeyFromSecret(seed)
+ 	default:
+ 		panic("KeyType not supported") // should not make it this far
+diff --git a/test/e2e/runner/setup.go b/test/e2e/runner/setup.go
+index fcb7a24b0..654183783 100644
+--- a/test/e2e/runner/setup.go
++++ b/test/e2e/runner/setup.go
+@@ -16,7 +16,7 @@ import (
+ 	"github.com/BurntSushi/toml"
+ 
+ 	"github.com/cometbft/cometbft/config"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	"github.com/cometbft/cometbft/p2p"
+ 	"github.com/cometbft/cometbft/privval"
+@@ -110,7 +110,7 @@ func Setup(testnet *e2e.Testnet, infp infra.Provider) error {
+ 
+ 		// Set up a dummy validator. CometBFT requires a file PV even when not used, so we
+ 		// give it a dummy such that it will fail if it actually tries to use it.
+-		(privval.NewFilePV(ed25519.GenPrivKey(),
++		(privval.NewFilePV(mldsa65.GenPrivKey(),
+ 			filepath.Join(nodeDir, PrivvalDummyKeyFile),
+ 			filepath.Join(nodeDir, PrivvalDummyStateFile),
+ 		)).Save()
+diff --git a/types/block.go b/types/block.go
+index 92461fbc8..7e3866b89 100644
+--- a/types/block.go
++++ b/types/block.go
+@@ -593,9 +593,11 @@ const (
+ const (
+ 	// Max size of commit without any commitSigs -> 82 for BlockID, 8 for Height, 4 for Round.
+ 	MaxCommitOverheadBytes int64 = 94
+-	// Commit sig size is made up of 64 bytes for the signature, 20 bytes for the address,
+-	// 1 byte for the flag and 14 bytes for the timestamp
+-	MaxCommitSigBytes int64 = 109
++	// Commit sig size is made up of 3309 bytes for the (ML-DSA-65) signature,
++	// 20 bytes for the address, 1 byte for the flag and 14 bytes for the
++	// timestamp, plus proto field overhead (the signature length prefix is a
++	// 2-byte varint).
++	MaxCommitSigBytes int64 = 109 - 64 + int64(MaxSignatureSize) + 1 // 3355
+ )
+ 
+ // CommitSig is a part of the Vote included in a Commit.
+@@ -617,8 +619,9 @@ func NewCommitSigForBlock(signature []byte, valAddr Address, ts time.Time) Commi
+ }
+ 
+ func MaxCommitBytes(valCount int) int64 {
+-	// From the repeated commit sig field
+-	var protoEncodingOverhead int64 = 2
++	// From the repeated commit sig field: 1 byte tag + 2 byte length varint
++	// (a commit sig is always longer than 127 bytes).
++	var protoEncodingOverhead int64 = 3
+ 	return MaxCommitOverheadBytes + ((MaxCommitSigBytes + protoEncodingOverhead) * int64(valCount))
+ }
+ 
+diff --git a/types/block_test.go b/types/block_test.go
+index 615e265f0..091d2f8a8 100644
+--- a/types/block_test.go
++++ b/types/block_test.go
+@@ -142,7 +142,8 @@ func TestBlockMakePartSetWithEvidence(t *testing.T) {
+ 	require.NoError(t, err)
+ 
+ 	assert.NotNil(t, partSet)
+-	assert.EqualValues(t, 4, partSet.Total())
++	// 10 commit signatures and 2 evidence votes of ~3.4kB each.
++	assert.EqualValues(t, 80, partSet.Total())
+ }
+ 
+ func TestBlockHashesTo(t *testing.T) {
+@@ -463,11 +464,11 @@ func TestBlockMaxDataBytes(t *testing.T) {
+ 	}{
+ 		0: {-10, 1, 0, true, 0},
+ 		1: {10, 1, 0, true, 0},
+-		2: {841, 1, 0, true, 0},
+-		3: {842, 1, 0, false, 0},
+-		4: {843, 1, 0, false, 1},
+-		5: {954, 2, 0, false, 1},
+-		6: {1053, 2, 100, false, 0},
++		2: {4088, 1, 0, true, 0},
++		3: {4089, 1, 0, false, 0},
++		4: {4090, 1, 0, false, 1},
++		5: {7448, 2, 0, false, 1},
++		6: {7547, 2, 100, false, 0},
+ 	}
+ 
+ 	for i, tc := range testCases {
+@@ -494,9 +495,9 @@ func TestBlockMaxDataBytesNoEvidence(t *testing.T) {
+ 	}{
+ 		0: {-10, 1, true, 0},
+ 		1: {10, 1, true, 0},
+-		2: {841, 1, true, 0},
+-		3: {842, 1, false, 0},
+-		4: {843, 1, false, 1},
++		2: {4088, 1, true, 0},
++		3: {4089, 1, false, 0},
++		4: {4090, 1, false, 1},
+ 	}
+ 
+ 	for i, tc := range testCases {
+diff --git a/types/genesis.go b/types/genesis.go
+index d6d0b2afa..0c9e9deec 100644
+--- a/types/genesis.go
++++ b/types/genesis.go
+@@ -90,6 +90,14 @@ func (genDoc *GenesisDoc) ValidateAndComplete() error {
+ 		if v.Power == 0 {
+ 			return fmt.Errorf("the genesis file cannot contain validators with no voting power: %v", v)
+ 		}
++		if v.PubKey == nil {
++			return fmt.Errorf("validator %d in the genesis file has no pub_key", i)
++		}
++		if !IsValidPubkeyType(genDoc.ConsensusParams.Validator, v.PubKey.Type()) {
++			return fmt.Errorf(
++				"validator %d in the genesis file has pub_key type %q, which is not one of the allowed validator.pub_key_types %v",
++				i, v.PubKey.Type(), genDoc.ConsensusParams.Validator.PubKeyTypes)
++		}
+ 		if len(v.Address) > 0 && !bytes.Equal(v.PubKey.Address(), v.Address) {
+ 			return fmt.Errorf("incorrect address for validator %v in the genesis file, should be %v", v, v.PubKey.Address())
+ 		}
+diff --git a/types/genesis_test.go b/types/genesis_test.go
+index 65dcf0bc4..48286d832 100644
+--- a/types/genesis_test.go
++++ b/types/genesis_test.go
+@@ -1,13 +1,14 @@
+ package types
+ 
+ import (
++	"encoding/base64"
+ 	"os"
+ 	"testing"
+ 
+ 	"github.com/stretchr/testify/assert"
+ 	"github.com/stretchr/testify/require"
+ 
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtjson "github.com/cometbft/cometbft/libs/json"
+ 	cmttime "github.com/cometbft/cometbft/types/time"
+ )
+@@ -58,6 +59,7 @@ func TestGenesisBad(t *testing.T) {
+ 
+ func TestGenesisGood(t *testing.T) {
+ 	// test a good one by raw json
++	goodPubKey := base64.StdEncoding.EncodeToString(mldsa65.GenPrivKey().PubKey().Bytes())
+ 	genDocBytes := []byte(
+ 		`{
+ 			"genesis_time": "0001-01-01T00:00:00Z",
+@@ -65,7 +67,7 @@ func TestGenesisGood(t *testing.T) {
+ 			"initial_height": "1000",
+ 			"consensus_params": null,
+ 			"validators": [{
+-				"pub_key":{"type":"tendermint/PubKeyEd25519","value":"AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="},
++				"pub_key":{"type":"tendermint/PubKeyMlDsa65","value":"` + goodPubKey + `"},
+ 				"power":"10",
+ 				"name":""
+ 			}],
+@@ -76,7 +78,32 @@ func TestGenesisGood(t *testing.T) {
+ 	_, err := GenesisDocFromJSON(genDocBytes)
+ 	assert.NoError(t, err, "expected no error for good genDoc json")
+ 
+-	pubkey := ed25519.GenPrivKey().PubKey()
++	// an ed25519 validator is rejected by the default consensus params...
++	ed25519GenDoc := func(consensusParams string) []byte {
++		return []byte(
++			`{
++			"chain_id": "test-chain-QDKdJr",
++			"consensus_params": ` + consensusParams + `,
++			"validators": [{
++				"pub_key":{"type":"tendermint/PubKeyEd25519","value":"AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="},
++				"power":"10",
++				"name":""
++			}]
++		}`)
++	}
++	_, err = GenesisDocFromJSON(ed25519GenDoc("null"))
++	if assert.Error(t, err, "expected error for ed25519 validator with default params") {
++		assert.Contains(t, err.Error(), "pub_key type")
++	}
++	// ...and only accepted if the genesis explicitly allows the key type.
++	params := DefaultConsensusParams()
++	params.Validator.PubKeyTypes = []string{ABCIPubKeyTypeEd25519}
++	paramsJSON, err := cmtjson.Marshal(params)
++	require.NoError(t, err)
++	_, err = GenesisDocFromJSON(ed25519GenDoc(string(paramsJSON)))
++	assert.NoError(t, err, "expected no error for ed25519 validator with explicit params")
++
++	pubkey := mldsa65.GenPrivKey().PubKey()
+ 	// create a base gendoc from struct
+ 	baseGenDoc := &GenesisDoc{
+ 		ChainID:    "abc",
+@@ -152,7 +179,7 @@ func TestGenesisValidatorHash(t *testing.T) {
+ }
+ 
+ func randomGenesisDoc() *GenesisDoc {
+-	pubkey := ed25519.GenPrivKey().PubKey()
++	pubkey := mldsa65.GenPrivKey().PubKey()
+ 	return &GenesisDoc{
+ 		GenesisTime:     cmttime.Now(),
+ 		ChainID:         "abc",
+diff --git a/types/mldsa65_test.go b/types/mldsa65_test.go
+new file mode 100644
+index 000000000..47d189270
+--- /dev/null
++++ b/types/mldsa65_test.go
+@@ -0,0 +1,78 @@
++package types
++
++import (
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++
++	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
++	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
++)
++
++func TestDefaultValidatorParamsMlDsa65Only(t *testing.T) {
++	params := DefaultConsensusParams()
++	assert.Equal(t, []string{"mldsa65"}, params.Validator.PubKeyTypes)
++	require.NoError(t, params.ValidateBasic())
++
++	assert.True(t, IsValidPubkeyType(params.Validator, mldsa65.KeyType))
++	assert.False(t, IsValidPubkeyType(params.Validator, ed25519.KeyType))
++	assert.Equal(t, mldsa65.PubKeyName, ABCIPubKeyTypesToNames[ABCIPubKeyTypeMlDsa65])
++}
++
++func TestMockPVUsesMlDsa65(t *testing.T) {
++	pubKey, err := NewMockPV().GetPubKey()
++	require.NoError(t, err)
++	assert.Equal(t, mldsa65.KeyType, pubKey.Type())
++	assert.Equal(t, 3309, MaxSignatureSize)
++}
++
++// A commit signed by well over 100 ML-DSA-65 validators must verify, respect
++// the MaxCommitBytes bound and fit, together with the header, into a block
++// of the default maximum size.
++func TestCommitWithManyMlDsa65Validators(t *testing.T) {
++	const numValidators = 150
++
++	lastID := makeBlockIDRandom()
++	h := int64(3)
++
++	voteSet, valSet, vals := randVoteSet(h-1, 1, cmtproto.PrecommitType, numValidators, 1)
++	commit, err := MakeCommit(lastID, h-1, 1, voteSet, vals, time.Now())
++	require.NoError(t, err)
++	require.Len(t, commit.Signatures, numValidators)
++	for _, sig := range commit.Signatures {
++		require.Len(t, sig.Signature, mldsa65.SignatureSize)
++	}
++	require.NoError(t, commit.ValidateBasic())
++
++	chainID := voteSet.ChainID()
++	require.NoError(t, valSet.VerifyCommit(chainID, lastID, h-1, commit))
++	require.NoError(t, valSet.VerifyCommitLight(chainID, lastID, h-1, commit))
++
++	// a corrupted signature is detected
++	commit.Signatures[numValidators-1].Signature[0] ^= 0x01
++	require.Error(t, valSet.VerifyCommit(chainID, lastID, h-1, commit))
++	commit.Signatures[numValidators-1].Signature[0] ^= 0x01
++
++	commitSize := int64(commit.ToProto().Size())
++	assert.LessOrEqual(t, commitSize, MaxCommitBytes(numValidators))
++	// 3309-byte signature + address, flag, timestamp and framing
++	assert.Greater(t, commitSize, int64(numValidators*3340))
++
++	// commit proto round trip
++	commit2, err := CommitFromProto(commit.ToProto())
++	require.NoError(t, err)
++	require.Equal(t, commit.Hash(), commit2.Hash())
++
++	// the block is valid, splits into parts and leaves room for transactions
++	block := MakeBlock(h, []Tx{Tx("Hello World")}, commit, nil)
++	block.ProposerAddress = valSet.GetProposer().Address
++	partSet, err := block.MakePartSet(BlockPartSizeBytes)
++	require.NoError(t, err)
++	assert.LessOrEqual(t, partSet.Total(), uint32(MaxBlockPartsCount))
++
++	maxBytes := DefaultConsensusParams().Block.MaxBytes
++	assert.Greater(t, MaxDataBytesNoEvidence(maxBytes, numValidators), maxBytes/2)
++}
+diff --git a/types/params.go b/types/params.go
+index 35281998a..93431b99a 100644
+--- a/types/params.go
++++ b/types/params.go
+@@ -6,6 +6,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/secp256k1"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+@@ -23,11 +24,13 @@ const (
+ 
+ 	ABCIPubKeyTypeEd25519   = ed25519.KeyType
+ 	ABCIPubKeyTypeSecp256k1 = secp256k1.KeyType
++	ABCIPubKeyTypeMlDsa65   = mldsa65.KeyType
+ )
+ 
+ var ABCIPubKeyTypesToNames = map[string]string{
+ 	ABCIPubKeyTypeEd25519:   ed25519.PubKeyName,
+ 	ABCIPubKeyTypeSecp256k1: secp256k1.PubKeyName,
++	ABCIPubKeyTypeMlDsa65:   mldsa65.PubKeyName,
+ }
+ 
+ // ConsensusParams contains consensus critical parameters that determine the
+@@ -91,10 +94,10 @@ func DefaultEvidenceParams() EvidenceParams {
+ }
+ 
+ // DefaultValidatorParams returns a default ValidatorParams, which allows
+-// only ed25519 pubkeys.
++// only mldsa65 (ML-DSA-65, post-quantum) pubkeys.
+ func DefaultValidatorParams() ValidatorParams {
+ 	return ValidatorParams{
+-		PubKeyTypes: []string{ABCIPubKeyTypeEd25519},
++		PubKeyTypes: []string{ABCIPubKeyTypeMlDsa65},
+ 	}
+ }
+ 
+diff --git a/types/params_test.go b/types/params_test.go
+index 226e35ab9..595d3d1d6 100644
+--- a/types/params_test.go
++++ b/types/params_test.go
+@@ -12,7 +12,7 @@ import (
+ )
+ 
+ var (
+-	valEd25519   = []string{ABCIPubKeyTypeEd25519}
++	valMlDsa65   = []string{ABCIPubKeyTypeMlDsa65}
+ 	valSecp256k1 = []string{ABCIPubKeyTypeSecp256k1}
+ )
+ 
+@@ -22,18 +22,18 @@ func TestConsensusParamsValidation(t *testing.T) {
+ 		valid  bool
+ 	}{
+ 		// test block params
+-		0: {makeParams(1, 0, 2, 0, valEd25519), true},
+-		1: {makeParams(0, 0, 2, 0, valEd25519), false},
+-		2: {makeParams(47*1024*1024, 0, 2, 0, valEd25519), true},
+-		3: {makeParams(10, 0, 2, 0, valEd25519), true},
+-		4: {makeParams(100*1024*1024, 0, 2, 0, valEd25519), true},
+-		5: {makeParams(101*1024*1024, 0, 2, 0, valEd25519), false},
+-		6: {makeParams(1024*1024*1024, 0, 2, 0, valEd25519), false},
++		0: {makeParams(1, 0, 2, 0, valMlDsa65), true},
++		1: {makeParams(0, 0, 2, 0, valMlDsa65), false},
++		2: {makeParams(47*1024*1024, 0, 2, 0, valMlDsa65), true},
++		3: {makeParams(10, 0, 2, 0, valMlDsa65), true},
++		4: {makeParams(100*1024*1024, 0, 2, 0, valMlDsa65), true},
++		5: {makeParams(101*1024*1024, 0, 2, 0, valMlDsa65), false},
++		6: {makeParams(1024*1024*1024, 0, 2, 0, valMlDsa65), false},
+ 		// test evidence params
+-		7:  {makeParams(1, 0, 0, 0, valEd25519), false},
+-		8:  {makeParams(1, 0, 2, 2, valEd25519), false},
+-		9:  {makeParams(1000, 0, 2, 1, valEd25519), true},
+-		10: {makeParams(1, 0, -1, 0, valEd25519), false},
++		7:  {makeParams(1, 0, 0, 0, valMlDsa65), false},
++		8:  {makeParams(1, 0, 2, 2, valMlDsa65), false},
++		9:  {makeParams(1000, 0, 2, 1, valMlDsa65), true},
++		10: {makeParams(1, 0, -1, 0, valMlDsa65), false},
+ 		// test no pubkey type provided
+ 		11: {makeParams(1, 0, 2, 0, []string{}), false},
+ 		// test invalid pubkey type provided
+@@ -72,14 +72,14 @@ func makeParams(
+ 
+ func TestConsensusParamsHash(t *testing.T) {
+ 	params := []ConsensusParams{
+-		makeParams(4, 2, 3, 1, valEd25519),
+-		makeParams(1, 4, 3, 1, valEd25519),
+-		makeParams(1, 2, 4, 1, valEd25519),
+-		makeParams(2, 5, 7, 1, valEd25519),
+-		makeParams(1, 7, 6, 1, valEd25519),
+-		makeParams(9, 5, 4, 1, valEd25519),
+-		makeParams(7, 8, 9, 1, valEd25519),
+-		makeParams(4, 6, 5, 1, valEd25519),
++		makeParams(4, 2, 3, 1, valMlDsa65),
++		makeParams(1, 4, 3, 1, valMlDsa65),
++		makeParams(1, 2, 4, 1, valMlDsa65),
++		makeParams(2, 5, 7, 1, valMlDsa65),
++		makeParams(1, 7, 6, 1, valMlDsa65),
++		makeParams(9, 5, 4, 1, valMlDsa65),
++		makeParams(7, 8, 9, 1, valMlDsa65),
++		makeParams(4, 6, 5, 1, valMlDsa65),
+ 	}
+ 
+ 	hashes := make([][]byte, len(params))
+@@ -105,13 +105,13 @@ func TestConsensusParamsUpdate(t *testing.T) {
+ 	}{
+ 		// empty updates
+ 		{
+-			makeParams(1, 2, 3, 0, valEd25519),
++			makeParams(1, 2, 3, 0, valMlDsa65),
+ 			&cmtproto.ConsensusParams{},
+-			makeParams(1, 2, 3, 0, valEd25519),
++			makeParams(1, 2, 3, 0, valMlDsa65),
+ 		},
+ 		// fine updates
+ 		{
+-			makeParams(1, 2, 3, 0, valEd25519),
++			makeParams(1, 2, 3, 0, valMlDsa65),
+ 			&cmtproto.ConsensusParams{
+ 				Block: &cmtproto.BlockParams{
+ 					MaxBytes: 100,
+@@ -136,7 +136,7 @@ func TestConsensusParamsUpdate(t *testing.T) {
+ }
+ 
+ func TestConsensusParamsUpdate_AppVersion(t *testing.T) {
+-	params := makeParams(1, 2, 3, 0, valEd25519)
++	params := makeParams(1, 2, 3, 0, valMlDsa65)
+ 
+ 	assert.EqualValues(t, 0, params.Version.App)
+ 
+@@ -148,14 +148,14 @@ func TestConsensusParamsUpdate_AppVersion(t *testing.T) {
+ 
+ func TestProto(t *testing.T) {
+ 	params := []ConsensusParams{
+-		makeParams(4, 2, 3, 1, valEd25519),
+-		makeParams(1, 4, 3, 1, valEd25519),
+-		makeParams(1, 2, 4, 1, valEd25519),
+-		makeParams(2, 5, 7, 1, valEd25519),
+-		makeParams(1, 7, 6, 1, valEd25519),
+-		makeParams(9, 5, 4, 1, valEd25519),
+-		makeParams(7, 8, 9, 1, valEd25519),
+-		makeParams(4, 6, 5, 1, valEd25519),
++		makeParams(4, 2, 3, 1, valMlDsa65),
++		makeParams(1, 4, 3, 1, valMlDsa65),
++		makeParams(1, 2, 4, 1, valMlDsa65),
++		makeParams(2, 5, 7, 1, valMlDsa65),
++		makeParams(1, 7, 6, 1, valMlDsa65),
++		makeParams(9, 5, 4, 1, valMlDsa65),
++		makeParams(7, 8, 9, 1, valMlDsa65),
++		makeParams(4, 6, 5, 1, valMlDsa65),
+ 	}
+ 
+ 	for i := range params {
+diff --git a/types/priv_validator.go b/types/priv_validator.go
+index e4740c36c..a20921424 100644
+--- a/types/priv_validator.go
++++ b/types/priv_validator.go
+@@ -6,7 +6,7 @@ import (
+ 	"fmt"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+ )
+ 
+@@ -54,7 +54,7 @@ type MockPV struct {
+ }
+ 
+ func NewMockPV() MockPV {
+-	return MockPV{ed25519.GenPrivKey(), false, false}
++	return MockPV{mldsa65.GenPrivKey(), false, false}
+ }
+ 
+ // NewMockPVWithParams allows one to create a MockPV instance, but with finer
+@@ -141,5 +141,5 @@ func (pv *ErroringMockPV) SignProposal(chainID string, proposal *cmtproto.Propos
+ // NewErroringMockPV returns a MockPV that fails on each signing request. Again, for testing only.
+ 
+ func NewErroringMockPV() *ErroringMockPV {
+-	return &ErroringMockPV{MockPV{ed25519.GenPrivKey(), false, false}}
++	return &ErroringMockPV{MockPV{mldsa65.GenPrivKey(), false, false}}
+ }
+diff --git a/types/protobuf_test.go b/types/protobuf_test.go
+index 3c8b66bce..1b6de8d04 100644
+--- a/types/protobuf_test.go
++++ b/types/protobuf_test.go
+@@ -8,13 +8,13 @@ import (
+ 
+ 	abci "github.com/cometbft/cometbft/abci/types"
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ )
+ 
+ func TestABCIPubKey(t *testing.T) {
+-	pkEd := ed25519.GenPrivKey().PubKey()
+-	err := testABCIPubKey(t, pkEd, ABCIPubKeyTypeEd25519)
++	pkEd := mldsa65.GenPrivKey().PubKey()
++	err := testABCIPubKey(t, pkEd, ABCIPubKeyTypeMlDsa65)
+ 	assert.NoError(t, err)
+ }
+ 
+@@ -28,7 +28,7 @@ func testABCIPubKey(t *testing.T, pk crypto.PubKey, typeStr string) error {
+ }
+ 
+ func TestABCIValidators(t *testing.T) {
+-	pkEd := ed25519.GenPrivKey().PubKey()
++	pkEd := mldsa65.GenPrivKey().PubKey()
+ 
+ 	// correct validator
+ 	tmValExpected := NewValidator(pkEd, 10)
+@@ -62,7 +62,7 @@ func (pubKeyEddie) String() string                              { return "" }
+ func (pubKeyEddie) Type() string                                { return "pubKeyEddie" }
+ 
+ func TestABCIValidatorFromPubKeyAndPower(t *testing.T) {
+-	pubkey := ed25519.GenPrivKey().PubKey()
++	pubkey := mldsa65.GenPrivKey().PubKey()
+ 
+ 	abciVal := TM2PB.NewValidatorUpdate(pubkey, 10)
+ 	assert.Equal(t, int64(10), abciVal.Power)
+@@ -72,7 +72,7 @@ func TestABCIValidatorFromPubKeyAndPower(t *testing.T) {
+ }
+ 
+ func TestABCIValidatorWithoutPubKey(t *testing.T) {
+-	pkEd := ed25519.GenPrivKey().PubKey()
++	pkEd := mldsa65.GenPrivKey().PubKey()
+ 
+ 	abciVal := TM2PB.Validator(NewValidator(pkEd, 10))
+ 
+diff --git a/types/signable.go b/types/signable.go
+index 8ba2e6599..84cfc6a9b 100644
+--- a/types/signable.go
++++ b/types/signable.go
+@@ -1,15 +1,14 @@
+ package types
+ 
+ import (
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+-	cmtmath "github.com/cometbft/cometbft/libs/math"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ )
+ 
+-var (
++const (
+ 	// MaxSignatureSize is a maximum allowed signature size for the Proposal
+-	// and Vote.
+-	// XXX: secp256k1 does not have Size nor MaxSize defined.
+-	MaxSignatureSize = cmtmath.MaxInt(ed25519.SignatureSize, 64)
++	// and Vote. It is the size of an ML-DSA-65 signature (3309 bytes), which
++	// is larger than any other supported key type's signature.
++	MaxSignatureSize = mldsa65.SignatureSize
+ )
+ 
+ // Signable is an interface for all signable things.
+diff --git a/types/validator_set_test.go b/types/validator_set_test.go
+index 09518a787..5b3889036 100644
+--- a/types/validator_set_test.go
++++ b/types/validator_set_test.go
+@@ -15,8 +15,8 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
+ 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	cmtmath "github.com/cometbft/cometbft/libs/math"
+ 	cmtrand "github.com/cometbft/cometbft/libs/rand"
+ 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+@@ -203,7 +203,7 @@ func BenchmarkValidatorSetCopy(b *testing.B) {
+ 	b.StopTimer()
+ 	vset := NewValidatorSet([]*Validator{})
+ 	for i := 0; i < 1000; i++ {
+-		privKey := ed25519.GenPrivKey()
++		privKey := mldsa65.GenPrivKey()
+ 		pubKey := privKey.PubKey()
+ 		val := NewValidator(pubKey, 10)
+ 		err := vset.UpdateWithChangeSet([]*Validator{val})
+@@ -343,7 +343,7 @@ func TestProposerSelection3(t *testing.T) {
+ 	}
+ 
+ 	for i := 0; i < 4; i++ {
+-		pk := ed25519.GenPrivKey().PubKey()
++		pk := mldsa65.GenPrivKey().PubKey()
+ 		vals[i].PubKey = pk
+ 		vals[i].Address = pk.Address()
+ 	}
+@@ -404,9 +404,7 @@ func newValidator(address []byte, power int64) *Validator {
+ }
+ 
+ func randPubKey() crypto.PubKey {
+-	pubKey := make(ed25519.PubKey, ed25519.PubKeySize)
+-	copy(pubKey, cmtrand.Bytes(32))
+-	return ed25519.PubKey(cmtrand.Bytes(32))
++	return mldsa65.PubKey(cmtrand.Bytes(mldsa65.PubKeySize))
+ }
+ 
+ func randValidator(totalVotingPower int64) *Validator {
+@@ -475,7 +473,7 @@ func TestValidatorSetTotalVotingPowerPanicsOnOverflow(t *testing.T) {
+ 
+ func TestValidatorSetFromProtoReturnsErrorOnOverflow(t *testing.T) {
+ 	// ValidatorSetFromProto should return an error instead of panicking when total voting power exceeds MaxTotalVotingPower.
+-	pubKey := ed25519.GenPrivKey().PubKey()
++	pubKey := mldsa65.GenPrivKey().PubKey()
+ 	pkProto, err := cryptoenc.PubKeyToProto(pubKey)
+ 	require.NoError(t, err)
+ 
+@@ -724,7 +722,7 @@ func TestSafeSubClip(t *testing.T) {
+ // verification.
+ func TestValidatorSet_VerifyCommit_All(t *testing.T) {
+ 	var (
+-		privKey = ed25519.GenPrivKey()
++		privKey = mldsa65.GenPrivKey()
+ 		pubKey  = privKey.PubKey()
+ 		v1      = NewValidator(pubKey, 1000)
+ 		vset    = NewValidatorSet([]*Validator{v1})
+diff --git a/types/vote_test.go b/types/vote_test.go
+index 6b8657d5c..daba9a627 100644
+--- a/types/vote_test.go
++++ b/types/vote_test.go
+@@ -9,7 +9,7 @@ import (
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cometbft/cometbft/crypto"
+-	"github.com/cometbft/cometbft/crypto/ed25519"
++	"github.com/cometbft/cometbft/crypto/mldsa65"
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	"github.com/cometbft/cometbft/libs/protoio"
+ 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+@@ -206,7 +206,7 @@ func TestVoteVerify(t *testing.T) {
+ 	vote := examplePrevote()
+ 	vote.ValidatorAddress = pubkey.Address()
+ 
+-	err = vote.Verify("test_chain_id", ed25519.GenPrivKey().PubKey())
++	err = vote.Verify("test_chain_id", mldsa65.GenPrivKey().PubKey())
+ 	if assert.Error(t, err) {
+ 		assert.Equal(t, ErrVoteInvalidValidatorAddress, err)
+ 	}
+-- 
+2.56.1
+
