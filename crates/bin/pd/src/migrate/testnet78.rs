@@ -7,13 +7,6 @@ use futures::TryStreamExt as _;
 use futures::{pin_mut, StreamExt};
 use jmt::RootHash;
 use penumbra_sdk_app::app::StateReadExt as _;
-use penumbra_sdk_dex::component::{PositionManager, StateReadExt, StateWriteExt};
-use penumbra_sdk_dex::lp::position;
-use penumbra_sdk_dex::lp::position::Position;
-use penumbra_sdk_governance::proposal_state::State as ProposalState;
-use penumbra_sdk_governance::Proposal;
-use penumbra_sdk_governance::StateReadExt as _;
-use penumbra_sdk_governance::StateWriteExt as _;
 use penumbra_sdk_proto::core::component::governance::v1 as pb_governance;
 use penumbra_sdk_proto::{StateReadProto, StateWriteProto};
 use penumbra_sdk_sct::component::clock::EpochManager;
@@ -327,7 +320,6 @@ async fn truncate_proposal_fields(delta: &mut StateDelta<Snapshot>) -> anyhow::R
                     param_change,
                 ));
             }
-            pb_governance::proposal::Payload::CommunityPoolSpend(_transaction_plan) => {}
             pb_governance::proposal::Payload::UpgradePlan(_height) => {}
             pb_governance::proposal::Payload::FreezeIbcClient(client_id) => {
                 proposal.payload = Some(pb_governance::proposal::Payload::FreezeIbcClient(

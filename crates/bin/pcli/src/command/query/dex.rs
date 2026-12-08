@@ -4,10 +4,6 @@ use futures::{Stream, StreamExt, TryStreamExt};
 use std::pin::Pin;
 
 use penumbra_sdk_asset::{asset, asset::Metadata, Value};
-use penumbra_sdk_dex::{
-    lp::position::{self, Position},
-    BatchSwapOutputData, DirectedTradingPair, SwapExecution, TradingPair,
-};
 use penumbra_sdk_proto::core::component::{
     dex::v1::{
         query_service_client::QueryServiceClient as DexQueryServiceClient,
@@ -248,7 +244,6 @@ impl DexCmd {
         table.set_header(headers);
 
         let price_string = |input: Value, output: Value| -> String {
-            use penumbra_sdk_dex::lp::SellOrder;
             format!(
                 "{}/{}",
                 SellOrder {

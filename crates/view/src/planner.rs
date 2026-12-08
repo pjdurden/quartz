@@ -5,7 +5,6 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use penumbra_sdk_funding::liquidity_tournament::ActionLiquidityTournamentVotePlan;
 use penumbra_sdk_sct::epoch::Epoch;
 use rand::{CryptoRng, RngCore};
 use rand_core::OsRng;
@@ -17,30 +16,7 @@ use penumbra_sdk_asset::{
     asset::{self, Denom},
     Value,
 };
-use penumbra_sdk_auction::auction::dutch::DutchAuctionDescription;
-use penumbra_sdk_auction::auction::dutch::{actions::ActionDutchAuctionWithdrawPlan, DutchAuction};
-use penumbra_sdk_auction::auction::{
-    dutch::actions::{ActionDutchAuctionEnd, ActionDutchAuctionSchedule},
-    AuctionId,
-};
-use penumbra_sdk_community_pool::CommunityPoolDeposit;
-use penumbra_sdk_dex::{
-    lp::{
-        action::PositionClose,
-        plan::{PositionOpenPlan, PositionWithdrawPlan},
-        position::{self, Position},
-        PositionMetadata, Reserves,
-    },
-    swap::{SwapPlaintext, SwapPlan},
-    swap_claim::SwapClaimPlan,
-    TradingPair,
-};
 use penumbra_sdk_fee::{Fee, FeeTier, GasPrices};
-use penumbra_sdk_governance::{
-    proposal_state, DelegatorVotePlan, Proposal, ProposalDepositClaim, ProposalSubmit,
-    ProposalWithdraw, ValidatorVote, Vote,
-};
-use penumbra_sdk_ibc::IbcRelay;
 use penumbra_sdk_keys::{keys::AddressIndex, Address};
 use penumbra_sdk_num::Amount;
 use penumbra_sdk_proto::view::v1::{NotesForVotingRequest, NotesRequest};
@@ -320,13 +296,6 @@ impl<R: RngCore + CryptoRng> Planner<R> {
         Ok(self)
     }
 
-    /// Perform a swap claim based on an input swap with a pre-paid fee.
-    #[instrument(skip(self))]
-    pub fn swap_claim(&mut self, plan: SwapClaimPlan) -> &mut Self {
-        self.action_list.push(plan);
-        self
-    }
-
     /// Add a delegation to this transaction.
     #[instrument(skip(self))]
     pub fn delegate(
@@ -407,27 +376,6 @@ impl<R: RngCore + CryptoRng> Planner<R> {
         self
     }
 
-    /// Cast a validator vote in this transaction.
-    #[instrument(skip(self))]
-    pub fn validator_vote(&mut self, vote: ValidatorVote) -> &mut Self {
-        self.action_list.push(vote);
-        self
-    }
-
-    /// Perform an ICS-20 withdrawal
-    #[instrument(skip(self))]
-    pub fn ics20_withdrawal(&mut self, withdrawal: Ics20Withdrawal) -> &mut Self {
-        self.action_list.push(withdrawal);
-        self
-    }
-
-    /// Perform an IBC action
-    #[instrument(skip(self))]
-    pub fn ibc_action(&mut self, ibc_action: IbcRelay) -> &mut Self {
-        self.action_list.push(ibc_action);
-        self
-    }
-
     /// Vote with all possible vote weight on a given proposal.
     #[instrument(skip_all)]
     pub async fn delegator_vote<V: ViewClient>(
@@ -491,13 +439,6 @@ impl<R: RngCore + CryptoRng> Planner<R> {
         // So instead, we do nothing.
 
         Ok(self)
-    }
-
-    /// Vote with a specific positioned note in the transaction, rather than automatically.
-    #[instrument(skip(self, plan))]
-    pub fn delegator_vote_precise(&mut self, plan: DelegatorVotePlan) -> &mut Self {
-        self.action_list.push(plan);
-        self
     }
 
     #[instrument(skip(self))]

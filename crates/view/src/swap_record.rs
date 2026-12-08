@@ -1,4 +1,3 @@
-use penumbra_sdk_dex::{swap::SwapPlaintext, BatchSwapOutputData};
 use penumbra_sdk_proto::{view::v1 as pb, DomainType};
 use penumbra_sdk_sct::{CommitmentSource, Nullifier};
 use penumbra_sdk_tct as tct;

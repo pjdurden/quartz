@@ -1,13 +1,6 @@
 use anyhow::Result;
 
 use penumbra_sdk_asset::asset;
-use penumbra_sdk_dex::{
-    lp::{
-        position::{self, Position},
-        BuyOrder, SellOrder,
-    },
-    TradingPair,
-};
 use rand_core::CryptoRngCore;
 
 use super::{replicate::ReplicateCmd, FeeTier};

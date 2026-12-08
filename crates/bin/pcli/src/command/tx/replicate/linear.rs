@@ -3,10 +3,6 @@ use dialoguer::Confirm;
 use rand_core::{CryptoRngCore, OsRng};
 
 use penumbra_sdk_asset::Value;
-use penumbra_sdk_dex::{
-    lp::{position::Position, Reserves},
-    DirectedUnitPair,
-};
 use penumbra_sdk_keys::keys::AddressIndex;
 use penumbra_sdk_num::Amount;
 use penumbra_sdk_proto::view::v1::GasPricesRequest;

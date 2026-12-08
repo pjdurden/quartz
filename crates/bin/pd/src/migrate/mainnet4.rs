@@ -7,7 +7,6 @@ use cnidarium::{StateDelta, Storage};
 use jmt::RootHash;
 use penumbra_sdk_app::app::StateReadExt as _;
 use penumbra_sdk_app::app_version::migrate_app_version;
-use penumbra_sdk_governance::StateWriteExt;
 use penumbra_sdk_sct::component::clock::EpochManager;
 use penumbra_sdk_sct::component::clock::EpochRead;
 use std::path::PathBuf;

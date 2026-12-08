@@ -2,7 +2,6 @@ use anyhow::Result;
 use cnidarium::StateDelta;
 use ibc_types::core::client::ClientId;
 use penumbra_sdk_app::PenumbraHost;
-use penumbra_sdk_ibc::component::ClientRecoveryExt;
 
 use super::framework::Migration;
 

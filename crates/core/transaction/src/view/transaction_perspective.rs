@@ -1,8 +1,7 @@
 use anyhow::anyhow;
 use pbjson_types::Any;
 use penumbra_sdk_asset::{asset, EstimatedPrice, Value, ValueView};
-use penumbra_sdk_dex::BatchSwapOutputData;
-use penumbra_sdk_keys::{Address, AddressView, PayloadKey, PositionMetadataKey};
+use penumbra_sdk_keys::{Address, AddressView, PayloadKey};
 use penumbra_sdk_proto::core::transaction::v1::{
     self as pb, NullifierWithNote, PayloadKeyWithCommitment,
 };
@@ -21,11 +20,6 @@ pub struct TransactionPerspective {
     ///
     /// One-to-one correspondence between:
     /// * Output and note,
-    /// * Swap and note (NFT),
-    ///
-    /// There is not a one-to-one correspondence between SwapClaim and notes,
-    /// i.e. there are two notes per SwapClaim.
-    ///
     /// For outputs, we can use the PayloadKey associated with that output
     /// to decrypt the wrapped_memo_key, which will be used to decrypt the
     /// memo in the transaction. This needs to be done only once, because
@@ -53,14 +47,6 @@ pub struct TransactionPerspective {
     ///
     /// Allows walking forwards from an output to the transaction that later spent it.
     pub nullification_transaction_ids_by_commitment: BTreeMap<note::StateCommitment, TransactionId>,
-    /// Any relevant batch swap output data.
-    ///
-    /// This can be used to fill in information about swap outputs.
-    pub batch_swap_output_data: Vec<BatchSwapOutputData>,
-    /// The key used to decrypt position metadata.
-    ///
-    /// We leave this as optional for maximal backwards compatibility.
-    pub position_metadata_key: Option<PositionMetadataKey>,
 }
 
 impl TransactionPerspective {
@@ -163,12 +149,8 @@ impl From<TransactionPerspective> for pb::TransactionPerspective {
                     },
                 )
                 .collect(),
-            batch_swap_output_data: msg
-                .batch_swap_output_data
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-            position_metadata_key: msg.position_metadata_key.map(|x| x.into()),
+            batch_swap_output_data: Vec::new(),
+            position_metadata_key: None,
         }
     }
 }
@@ -291,15 +273,6 @@ impl TryFrom<pb::TransactionPerspective> for TransactionPerspective {
                     ))
                 })
                 .collect::<Result<_, anyhow::Error>>()?,
-            batch_swap_output_data: msg
-                .batch_swap_output_data
-                .into_iter()
-                .map(TryInto::try_into)
-                .collect::<Result<_, _>>()?,
-            position_metadata_key: msg
-                .position_metadata_key
-                .map(|x| x.try_into())
-                .transpose()?,
         })
     }
 }

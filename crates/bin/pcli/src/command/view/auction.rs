@@ -1,6 +1,5 @@
 use anyhow::Result;
 use comfy_table::{presets, Cell, ContentArrangement, Table};
-use penumbra_sdk_auction::auction::dutch::DutchAuction;
 use penumbra_sdk_keys::FullViewingKey;
 use penumbra_sdk_proto::{core::component::auction::v1 as pb_auction, DomainType, Name};
 use penumbra_sdk_view::ViewClient;

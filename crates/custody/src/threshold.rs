@@ -25,8 +25,6 @@ pub enum SigningResponse {
     Transaction(AuthorizationData),
     /// Authorization signature for a validator definition.
     ValidatorDefinition(decaf377_rdsa::Signature<decaf377_rdsa::SpendAuth>),
-    /// Authorization signature for a validator vote.
-    ValidatorVote(decaf377_rdsa::Signature<decaf377_rdsa::SpendAuth>),
 }
 
 impl From<AuthorizationData> for SigningResponse {
@@ -63,9 +61,6 @@ pub async fn follow(
         ))?,
         SigningRequest::ValidatorDefinition(_) => config.ok_or(anyhow!(
             "cannot threshold sign validator definition using a non-threshold custody backend"
-        ))?,
-        SigningRequest::ValidatorVote(_) => governance_config.ok_or(anyhow!(
-            "cannot threshold sign validator vote using a non-threshold validator governance custody backend"
         ))?,
     };
     if !terminal

@@ -10,9 +10,6 @@ use penumbra_sdk_view::Planner;
 use rand_core::OsRng;
 use serde_json::Value;
 
-use penumbra_sdk_governance::{
-    ValidatorVote, ValidatorVoteBody, ValidatorVoteReason, Vote, MAX_VALIDATOR_VOTE_REASON_LENGTH,
-};
 use penumbra_sdk_proto::{view::v1::GasPricesRequest, DomainType};
 use penumbra_sdk_stake::{
     validator,

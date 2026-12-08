@@ -9,7 +9,6 @@ use penumbra_sdk_app::{
 };
 use penumbra_sdk_asset::{asset, STAKING_TOKEN_ASSET_ID};
 use penumbra_sdk_fee::genesis::Content as FeeContent;
-use penumbra_sdk_governance::genesis::Content as GovernanceContent;
 use penumbra_sdk_keys::{keys::SpendKey, Address};
 use penumbra_sdk_sct::genesis::Content as SctContent;
 use penumbra_sdk_sct::params::SctParameters;

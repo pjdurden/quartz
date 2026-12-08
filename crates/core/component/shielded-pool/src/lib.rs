@@ -3,8 +3,6 @@
 #[cfg(feature = "component")]
 pub mod component;
 
-pub mod ics20_withdrawal;
-pub use ics20_withdrawal::Ics20Withdrawal;
 
 pub mod event;
 pub mod fmd;

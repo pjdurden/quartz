@@ -3,23 +3,9 @@
 
 use anyhow::Result;
 use decaf377_fmd::Precision;
-use penumbra_sdk_community_pool::{CommunityPoolDeposit, CommunityPoolOutput, CommunityPoolSpend};
-use penumbra_sdk_dex::{
-    lp::{
-        action::PositionClose,
-        plan::{PositionOpenPlan, PositionWithdrawPlan},
-    },
-    swap::SwapPlan,
-    swap_claim::SwapClaimPlan,
-};
-use penumbra_sdk_funding::liquidity_tournament::ActionLiquidityTournamentVotePlan;
-use penumbra_sdk_governance::{
-    DelegatorVotePlan, ProposalDepositClaim, ProposalSubmit, ProposalWithdraw, ValidatorVote,
-};
-use penumbra_sdk_ibc::IbcRelay;
 use penumbra_sdk_keys::{Address, FullViewingKey, PayloadKey};
 use penumbra_sdk_proto::{core::transaction::v1 as pb, DomainType};
-use penumbra_sdk_shielded_pool::{Ics20Withdrawal, OutputPlan, SpendPlan};
+use penumbra_sdk_shielded_pool::{OutputPlan, SpendPlan};
 use penumbra_sdk_stake::{Delegate, Undelegate, UndelegateClaimPlan};
 use penumbra_sdk_txhash::{EffectHash, EffectingData};
 use rand::{CryptoRng, Rng};
@@ -164,172 +150,12 @@ impl TransactionPlan {
         })
     }
 
-    pub fn ibc_actions(&self) -> impl Iterator<Item = &IbcRelay> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::IbcAction(ibc_action) = action {
-                Some(ibc_action)
-            } else {
-                None
-            }
-        })
-    }
-
     pub fn validator_definitions(
         &self,
     ) -> impl Iterator<Item = &penumbra_sdk_stake::validator::Definition> {
         self.actions.iter().filter_map(|action| {
             if let ActionPlan::ValidatorDefinition(d) = action {
                 Some(d)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn proposal_submits(&self) -> impl Iterator<Item = &ProposalSubmit> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::ProposalSubmit(p) = action {
-                Some(p)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn proposal_withdraws(&self) -> impl Iterator<Item = &ProposalWithdraw> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::ProposalWithdraw(p) = action {
-                Some(p)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn delegator_vote_plans(&self) -> impl Iterator<Item = &DelegatorVotePlan> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::DelegatorVote(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn lqt_vote_plans(&self) -> impl Iterator<Item = &ActionLiquidityTournamentVotePlan> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::ActionLiquidityTournamentVote(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn validator_votes(&self) -> impl Iterator<Item = &ValidatorVote> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::ValidatorVote(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn proposal_deposit_claims(&self) -> impl Iterator<Item = &ProposalDepositClaim> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::ProposalDepositClaim(p) = action {
-                Some(p)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn swap_plans(&self) -> impl Iterator<Item = &SwapPlan> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::Swap(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn swap_claim_plans(&self) -> impl Iterator<Item = &SwapClaimPlan> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::SwapClaim(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn community_pool_spends(&self) -> impl Iterator<Item = &CommunityPoolSpend> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::CommunityPoolSpend(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn community_pool_deposits(&self) -> impl Iterator<Item = &CommunityPoolDeposit> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::CommunityPoolDeposit(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn community_pool_outputs(&self) -> impl Iterator<Item = &CommunityPoolOutput> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::CommunityPoolOutput(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn position_openings(&self) -> impl Iterator<Item = &PositionOpenPlan> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::PositionOpen(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn position_closings(&self) -> impl Iterator<Item = &PositionClose> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::PositionClose(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn position_withdrawals(&self) -> impl Iterator<Item = &PositionWithdrawPlan> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::PositionWithdraw(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn ics20_withdrawals(&self) -> impl Iterator<Item = &Ics20Withdrawal> {
-        self.actions.iter().filter_map(|action| {
-            if let ActionPlan::Ics20Withdrawal(v) = action {
-                Some(v)
             } else {
                 None
             }
@@ -360,10 +186,7 @@ impl TransactionPlan {
             .map(|action| match action {
                 ActionPlan::Spend(_) => 1,
                 ActionPlan::Output(_) => 1,
-                ActionPlan::Swap(_) => 1,
-                ActionPlan::SwapClaim(_) => 1,
                 ActionPlan::UndelegateClaim(_) => 1,
-                ActionPlan::DelegatorVote(_) => 1,
                 _ => 0,
             })
             .sum()
@@ -450,7 +273,6 @@ impl TryFrom<pb::TransactionPlan> for TransactionPlan {
 #[cfg(test)]
 mod tests {
     use penumbra_sdk_asset::{asset, Value, STAKING_TOKEN_ASSET_ID};
-    use penumbra_sdk_dex::{swap::SwapPlaintext, swap::SwapPlan, TradingPair};
     use penumbra_sdk_fee::Fee;
     use penumbra_sdk_keys::{
         keys::{Bip44Path, SeedPhrase, SpendKey},
@@ -503,32 +325,6 @@ mod tests {
         sct.insert(tct::Witness::Keep, note0.commit()).unwrap();
         sct.insert(tct::Witness::Keep, note1.commit()).unwrap();
 
-        let trading_pair = TradingPair::new(
-            asset::Cache::with_known_assets()
-                .get_unit("nala")
-                .unwrap()
-                .id(),
-            asset::Cache::with_known_assets()
-                .get_unit("upenumbra")
-                .unwrap()
-                .id(),
-        );
-
-        let swap_plaintext = SwapPlaintext::new(
-            &mut OsRng,
-            trading_pair,
-            100000u64.into(),
-            1u64.into(),
-            Fee(Value {
-                amount: 3u64.into(),
-                asset_id: asset::Cache::with_known_assets()
-                    .get_unit("upenumbra")
-                    .unwrap()
-                    .id(),
-            }),
-            addr.clone(),
-        );
-
         let mut rng = OsRng;
 
         let memo_plaintext = MemoPlaintext::new(Address::dummy(&mut rng), "".to_string()).unwrap();
@@ -547,7 +343,6 @@ mod tests {
                 .into(),
                 SpendPlan::new(&mut OsRng, note0, 0u64.into()).into(),
                 SpendPlan::new(&mut OsRng, note1, 1u64.into()).into(),
-                SwapPlan::new(&mut OsRng, swap_plaintext).into(),
             ],
             transaction_parameters: TransactionParameters {
                 expiry_height: 0,

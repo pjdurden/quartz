@@ -139,28 +139,10 @@ fn pretty_print_transaction_plan(
                 note: convert_note(cache, fvk, &x.note),
             })),
             ActionPlan::ValidatorDefinition(_) => None,
-            ActionPlan::Swap(_) => None,
-            ActionPlan::SwapClaim(_) => None,
-            ActionPlan::ProposalSubmit(_) => None,
-            ActionPlan::ProposalWithdraw(_) => None,
-            ActionPlan::DelegatorVote(_) => None,
-            ActionPlan::ValidatorVote(_) => None,
-            ActionPlan::ProposalDepositClaim(_) => None,
-            ActionPlan::PositionOpen(_) => None,
-            ActionPlan::PositionClose(_) => None,
-            ActionPlan::PositionWithdraw(_) => None,
             ActionPlan::Delegate(_) => None,
             ActionPlan::Undelegate(_) => None,
             ActionPlan::UndelegateClaim(_) => None,
-            ActionPlan::Ics20Withdrawal(_) => None,
-            ActionPlan::CommunityPoolSpend(_) => None,
-            ActionPlan::CommunityPoolOutput(_) => None,
-            ActionPlan::CommunityPoolDeposit(_) => None,
-            ActionPlan::ActionDutchAuctionSchedule(_) => None,
-            ActionPlan::ActionDutchAuctionEnd(_) => None,
-            ActionPlan::ActionDutchAuctionWithdraw(_) => None,
             ActionPlan::IbcAction(_) => todo!(),
-            ActionPlan::ActionLiquidityTournamentVote(_) => None,
         }
     }
 
@@ -216,10 +198,6 @@ impl Terminal for ActualTerminal {
             SigningRequest::ValidatorDefinition(def) => {
                 println!("{}", serde_json::to_string_pretty(def)?);
                 println!("Do you approve this validator definition?");
-            }
-            SigningRequest::ValidatorVote(vote) => {
-                println!("{}", serde_json::to_string_pretty(vote)?);
-                println!("Do you approve this validator vote?");
             }
         };
 

@@ -8,8 +8,6 @@ use ibc_types::transfer::acknowledgement::TokenTransferAcknowledgement;
 use jmt::RootHash;
 use penumbra_sdk_app::app::StateReadExt as _;
 use penumbra_sdk_app::app_version::migrate_app_version;
-use penumbra_sdk_governance::StateWriteExt;
-use penumbra_sdk_ibc::{component::ChannelStateWriteExt as _, IbcRelay};
 use penumbra_sdk_sct::component::clock::EpochManager;
 use penumbra_sdk_sct::component::clock::EpochRead;
 use penumbra_sdk_transaction::{Action, Transaction};
@@ -32,25 +30,6 @@ fn tx_lost_transfers(transaction: Transaction) -> impl Iterator<Item = Packet> {
         .actions
         .into_iter()
         .filter_map(move |action| match action {
-            Action::IbcRelay(IbcRelay::Acknowledgement(m)) => {
-                // Make sure we're only looking at ICS20 related packets
-                if m.packet.port_on_b != PortId::transfer() {
-                    return None;
-                }
-                // This shouldn't fail to parse, because the transaction wouldn't have been
-                // included otherwise, but if for some reason it doesn't, ignore it.
-                let transfer: TokenTransferAcknowledgement =
-                    match serde_json::from_slice(m.acknowledgement.as_slice()) {
-                        Err(_) => return None,
-                        Ok(x) => x,
-                    };
-                // If the ack was successful, then that packet was correctly handled, so don't
-                // consider it.
-                match transfer {
-                    TokenTransferAcknowledgement::Success(_) => None,
-                    TokenTransferAcknowledgement::Error(_) => Some(m.packet),
-                }
-            }
             _ => None,
         })
 }

@@ -4,7 +4,6 @@ use jmt::RootHash;
 use penumbra_sdk_app::app::StateReadExt as _;
 use penumbra_sdk_app::app_version::migrate_app_version;
 use penumbra_sdk_app::SUBSTORE_PREFIXES;
-use penumbra_sdk_governance::StateWriteExt;
 use penumbra_sdk_sct::component::clock::{EpochManager, EpochRead};
 use std::path::PathBuf;
 use tracing::instrument;

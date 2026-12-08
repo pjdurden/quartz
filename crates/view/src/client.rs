@@ -3,7 +3,6 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 use anyhow::Result;
 use futures::{FutureExt, Stream, StreamExt, TryStreamExt};
 use pbjson_types::Any;
-use penumbra_sdk_auction::auction::AuctionId;
 use tonic::{codegen::Bytes, Streaming};
 use tracing::instrument;
 
@@ -11,10 +10,6 @@ use penumbra_sdk_app::params::AppParameters;
 use penumbra_sdk_asset::{
     asset::{self, Id, Metadata},
     ValueView,
-};
-use penumbra_sdk_dex::{
-    lp::position::{self, Position},
-    TradingPair,
 };
 use penumbra_sdk_fee::GasPrices;
 use penumbra_sdk_keys::{keys::AddressIndex, Address};

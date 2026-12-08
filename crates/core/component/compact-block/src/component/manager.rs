@@ -2,9 +2,7 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use cnidarium::StateWrite;
 #[cfg(feature = "component")]
-use penumbra_sdk_dex::component::SwapDataRead;
 use penumbra_sdk_fee::component::StateReadExt as _;
-use penumbra_sdk_governance::StateReadExt as _;
 use penumbra_sdk_proto::DomainType;
 use penumbra_sdk_sct::component::clock::EpochRead;
 use penumbra_sdk_sct::component::tree::{SctManager as _, SctRead};
@@ -40,15 +38,9 @@ trait Inner: StateWrite {
             .expect("height of block is always set");
         tracing::debug!(?height, ?end_epoch, "finishing compact block");
 
-        // This will report a "false positive" if parameters were scheduled to be changed but
-        // the update failed. We don't really care if a client re-fetches parameters in that case.
-        let mut app_parameters_updated = self
-            .param_changes_for_height(height)
-            .await
-            .expect("should be able to check for param changes")
-            .is_some();
-        // Force app_parameters_updated to true for the genesis compactblock.
-        app_parameters_updated = app_parameters_updated || height == 0;
+        // Without a governance component there are no scheduled parameter changes, so clients
+        // only need to fetch the app parameters at genesis.
+        let app_parameters_updated = height == 0;
 
         // Check to see if the gas prices have changed, and include them in the compact block
         // if they have (this is signaled by `penumbra_sdk_fee::StateWriteExt::put_gas_prices`):
@@ -77,9 +69,6 @@ trait Inner: StateWrite {
             None
         };
 
-        // Check to see if a governance proposal has started, and mark this fact if so.
-        let proposal_started = self.proposal_started();
-
         // End the block in the SCT and record the block root, epoch root if applicable, and the SCT
         // itself, storing the resultant block and epoch root if applicable in the compact block.
         let (block_root, epoch_root) = self
@@ -87,7 +76,7 @@ trait Inner: StateWrite {
             .await
             .context("could not end SCT block")?;
 
-        // Pull out all the pending state payloads (note and swap)
+        // Pull out all the pending state payloads (notes)
         let note_payloads = self
             .pending_note_payloads()
             .into_iter()
@@ -97,25 +86,16 @@ trait Inner: StateWrite {
             .pending_rolled_up_payloads()
             .into_iter()
             .map(|(pos, commitment)| (pos, commitment.into()));
-        let swap_payloads = self
-            .pending_swap_payloads()
-            .into_iter()
-            // Strip the sources of transaction IDs
-            .map(|(pos, swap, source)| (pos, (swap, source.stripped()).into()));
 
         // Sort the payloads by position and put them in the compact block
         let mut state_payloads = note_payloads
             .chain(rolled_up_payloads)
-            .chain(swap_payloads)
             .collect::<Vec<_>>();
         state_payloads.sort_by_key(|(pos, _)| *pos);
         let state_payloads = state_payloads
             .into_iter()
             .map(|(_, payload)| payload)
             .collect();
-
-        // Gather the swap outputs
-        let swap_outputs = self.pending_batch_swap_outputs().into_iter().collect();
 
         // Add all the pending nullifiers to the compact block
         let nullifiers = self.pending_nullifiers().into_iter().collect();
@@ -133,8 +113,6 @@ trait Inner: StateWrite {
             nullifiers,
             block_root,
             epoch_root,
-            proposal_started,
-            swap_outputs,
             fmd_parameters,
             app_parameters_updated,
             gas_prices,

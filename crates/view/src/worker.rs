@@ -5,9 +5,7 @@ use std::{
 };
 
 use anyhow::Context;
-use penumbra_sdk_auction::auction::AuctionNft;
 use penumbra_sdk_compact_block::CompactBlock;
-use penumbra_sdk_dex::lp::{position, LpNft};
 use penumbra_sdk_keys::FullViewingKey;
 use penumbra_sdk_proto::core::{
     app::v1::{
@@ -274,97 +272,6 @@ impl Worker {
                 for transaction in &transactions {
                     for action in transaction.actions() {
                         match action {
-                            penumbra_sdk_transaction::Action::PositionOpen(position_open) => {
-                                let position_id = position_open.position.id();
-
-                                // Record every possible permutation.
-                                let lp_nft = LpNft::new(position_id, position::State::Opened);
-                                let _id = lp_nft.asset_id();
-                                let denom = lp_nft.denom();
-                                self.storage.record_asset(denom).await?;
-
-                                let lp_nft = LpNft::new(position_id, position::State::Closed);
-                                let _id = lp_nft.asset_id();
-                                let denom = lp_nft.denom();
-                                self.storage.record_asset(denom).await?;
-
-                                let lp_nft = LpNft::new(
-                                    position_id,
-                                    position::State::Withdrawn { sequence: 0 },
-                                );
-                                let _id = lp_nft.asset_id();
-                                let denom = lp_nft.denom();
-                                self.storage.record_asset(denom).await?;
-
-                                // Record the position itself
-                                self.storage
-                                    .record_position(position_open.position.clone())
-                                    .await?;
-                            }
-                            penumbra_sdk_transaction::Action::PositionClose(position_close) => {
-                                let position_id = position_close.position_id;
-
-                                // Update the position record
-                                self.storage
-                                    .update_position(position_id, position::State::Closed)
-                                    .await?;
-                            }
-                            penumbra_sdk_transaction::Action::PositionWithdraw(
-                                position_withdraw,
-                            ) => {
-                                let position_id = position_withdraw.position_id;
-
-                                // Record the LPNFT for the current sequence number.
-                                let state = position::State::Withdrawn {
-                                    sequence: position_withdraw.sequence,
-                                };
-                                let lp_nft = LpNft::new(position_id, state);
-                                let denom = lp_nft.denom();
-                                self.storage.record_asset(denom).await?;
-
-                                // Update the position record
-                                self.storage.update_position(position_id, state).await?;
-                            }
-                            penumbra_sdk_transaction::Action::ActionDutchAuctionSchedule(
-                                schedule_da,
-                            ) => {
-                                let auction_id = schedule_da.description.id();
-                                let auction_nft_opened = AuctionNft::new(auction_id, 0);
-                                let nft_metadata_opened = auction_nft_opened.metadata.clone();
-
-                                self.storage.record_asset(nft_metadata_opened).await?;
-
-                                self.storage
-                                    .record_auction_with_state(
-                                        schedule_da.description.id(),
-                                        0u64, // Opened
-                                    )
-                                    .await?;
-                            }
-                            penumbra_sdk_transaction::Action::ActionDutchAuctionEnd(end_da) => {
-                                let auction_id = end_da.auction_id;
-                                let auction_nft_closed = AuctionNft::new(auction_id, 1);
-                                let nft_metadata_closed = auction_nft_closed.metadata.clone();
-
-                                self.storage.record_asset(nft_metadata_closed).await?;
-
-                                self.storage
-                                    .record_auction_with_state(end_da.auction_id, 1)
-                                    .await?;
-                            }
-                            penumbra_sdk_transaction::Action::ActionDutchAuctionWithdraw(
-                                withdraw_da,
-                            ) => {
-                                let auction_id = withdraw_da.auction_id;
-                                let auction_nft_withdrawn =
-                                    AuctionNft::new(auction_id, withdraw_da.seq);
-                                let nft_metadata_withdrawn = auction_nft_withdrawn.metadata.clone();
-
-                                self.storage.record_asset(nft_metadata_withdrawn).await?;
-                                self.storage
-                                    .record_auction_with_state(auction_id, withdraw_da.seq)
-                                    .await?;
-                            }
                             _ => (),
                         };
                     }

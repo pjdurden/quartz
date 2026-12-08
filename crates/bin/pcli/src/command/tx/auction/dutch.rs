@@ -8,9 +8,6 @@ use clap::Subcommand;
 use comfy_table::presets;
 use dialoguer::Confirm;
 use penumbra_sdk_asset::{asset::Cache, Value};
-use penumbra_sdk_auction::auction::{
-    dutch::DutchAuction, dutch::DutchAuctionDescription, AuctionId,
-};
 use penumbra_sdk_keys::keys::AddressIndex;
 use penumbra_sdk_num::Amount;
 use penumbra_sdk_proto::{view::v1::GasPricesRequest, DomainType};
@@ -58,83 +55,6 @@ pub enum DutchCmd {
         // Use to produce a debug file for numerical analysis.
         debug: bool,
     },
-    /// Schedule a Dutch auction, a tool to help accomplish price discovery.
-    #[clap(display_order = 100, name = "schedule")]
-    DutchAuctionSchedule {
-        /// Source account initiating the auction.
-        #[clap(long, display_order = 100, default_value = "0")]
-        source: u32,
-        /// The value the seller wishes to auction.
-        #[clap(long, display_order = 200)]
-        input: String,
-        /// The maximum output the seller can receive.
-        ///
-        /// This implicitly defines the starting price for the auction.
-        #[clap(long, display_order = 400)]
-        max_output: String,
-        /// The minimum output the seller is willing to receive.
-        ///
-        /// This implicitly defines the ending price for the auction.
-        #[clap(long, display_order = 500)]
-        min_output: String,
-        /// The block height at which the auction begins.
-        ///
-        /// This allows the seller to schedule an auction at a future time.
-        #[clap(long, display_order = 600)]
-        start_height: u64,
-        /// The block height at which the auction ends.
-        ///
-        /// Together with `start_height`, `max_output`, and `min_output`,
-        /// this implicitly defines the speed of the auction.
-        #[clap(long, display_order = 700)]
-        end_height: u64,
-        /// The number of discrete price steps to use for the auction.
-        ///
-        /// `end_height - start_height` must be a multiple of `step_count`.
-        #[clap(long, display_order = 800)]
-        step_count: u64,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t, display_order = 1000)]
-        fee_tier: FeeTier,
-    },
-    /// Terminate a Dutch auction.
-    #[clap(display_order = 300, name = "end")]
-    DutchAuctionEnd {
-        /// Source account terminating the auction.
-        #[clap(long, display_order = 100, default_value = "0")]
-        source: u32,
-        /// If set, ends all auctions owned by the specified account.
-        #[clap(long, display_order = 150)]
-        all: bool,
-        /// Identifiers of the auctions to end, if `--all` is not set.
-        #[clap(display_order = 200)]
-        auction_ids: Vec<AuctionId>,
-        /// Maximum number of auctions to process in a single transaction.
-        #[clap(long, default_value = "20", display_order = 250)]
-        batch: u8,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t, display_order = 300)]
-        fee_tier: FeeTier,
-    },
-    /// Withdraw a Dutch auction, and claim its reserves.
-    #[clap(display_order = 200, name = "withdraw")]
-    DutchAuctionWithdraw {
-        /// Source account withdrawing from the auction.
-        #[clap(long, display_order = 100, default_value = "0")]
-        source: u32,
-        /// If set, withdraws all auctions owned by the specified account.
-        #[clap(long, display_order = 150)]
-        all: bool,
-        /// Identifiers of the auctions to withdraw, if `--all` is not set.
-        #[clap(display_order = 200)]
-        auction_ids: Vec<AuctionId>,
-        /// Maximum number of auctions to process in a single transaction.
-        #[clap(long, default_value = "20", display_order = 250)]
-        batch: u8,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t, display_order = 600)]
-        fee_tier: FeeTier,
-    },
 }
 
 impl DutchCmd {
@@ -152,105 +72,6 @@ impl DutchCmd {
             .try_into()?;
 
         match self {
-            DutchCmd::DutchAuctionSchedule {
-                source,
-                input,
-                max_output,
-                min_output,
-                start_height,
-                end_height,
-                step_count,
-                fee_tier,
-            } => {
-                let mut nonce = [0u8; 32];
-                OsRng.fill_bytes(&mut nonce);
-
-                let input = input.parse::<Value>()?;
-                let max_output = max_output.parse::<Value>()?;
-                let min_output = min_output.parse::<Value>()?;
-                let output_id = max_output.asset_id;
-
-                let plan = Planner::new(OsRng)
-                    .set_gas_prices(gas_prices)
-                    .set_fee_tier((*fee_tier).into())
-                    .dutch_auction_schedule(DutchAuctionDescription {
-                        input,
-                        output_id,
-                        max_output: max_output.amount,
-                        min_output: min_output.amount,
-                        start_height: *start_height,
-                        end_height: *end_height,
-                        step_count: *step_count,
-                        nonce,
-                    })
-                    .plan(
-                        app.view
-                            .as_mut()
-                            .context("view service must be initialized")?,
-                        AddressIndex::new(*source),
-                    )
-                    .await
-                    .context("can't build auction schedule transaction")?;
-                app.build_and_submit_transaction(plan).await?;
-                Ok(())
-            }
-            DutchCmd::DutchAuctionEnd {
-                all,
-                auction_ids,
-                source,
-                batch,
-                fee_tier,
-            } => {
-                let auction_ids = match (all, auction_ids.is_empty()) {
-                    (true, _) => auctions_to_end(app.view(), *source).await?,
-                    (false, false) => auction_ids.to_owned(),
-                    (false, true) => {
-                        bail!("auction_ids are required when --all is not set")
-                    }
-                };
-
-                if auction_ids.is_empty() {
-                    println!("no active auctions to end");
-                    return Ok(());
-                }
-
-                // Process auctions in batches
-                let batches = auction_ids.chunks(*batch as usize);
-                let num_batches = &batches.len();
-                for (batch_num, auction_batch) in batches.enumerate() {
-                    println!(
-                        "processing batch {} of {}, starting with {}",
-                        batch_num + 1,
-                        num_batches,
-                        batch_num * *batch as usize
-                    );
-
-                    if auction_batch.is_empty() {
-                        continue;
-                    }
-
-                    let mut planner = Planner::new(OsRng);
-                    planner
-                        .set_gas_prices(gas_prices)
-                        .set_fee_tier((*fee_tier).into());
-
-                    for auction_id in auction_batch {
-                        planner.dutch_auction_end(*auction_id);
-                    }
-
-                    let plan = planner
-                        .plan(
-                            app.view
-                                .as_mut()
-                                .context("view service must be initialized")?,
-                            AddressIndex::new(*source),
-                        )
-                        .await
-                        .context("can't build auction end transaction")?;
-                    app.build_and_submit_transaction(plan).await?;
-                }
-                Ok(())
-            }
             DutchCmd::DutchAuctionWithdraw {
                 all,
                 source,

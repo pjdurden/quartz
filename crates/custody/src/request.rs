@@ -1,4 +1,3 @@
-use penumbra_sdk_governance::ValidatorVoteBody;
 use penumbra_sdk_proto::{custody::v1 as pb, DomainType};
 use penumbra_sdk_stake::validator::Validator;
 use penumbra_sdk_transaction::TransactionPlan;

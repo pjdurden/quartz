@@ -8,19 +8,9 @@ use cnidarium::{ArcStateDeltaExt, Snapshot, StateDelta, StateRead, StateWrite, S
 use cnidarium_component::Component;
 use ibc_types::core::connection::ChainId;
 use jmt::RootHash;
-use penumbra_sdk_auction::component::{Auction, StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_community_pool::component::{CommunityPool, StateWriteExt as _};
-use penumbra_sdk_community_pool::StateReadExt as _;
 use penumbra_sdk_compact_block::component::CompactBlockManager;
-use penumbra_sdk_dex::component::StateReadExt as _;
-use penumbra_sdk_dex::component::{Dex, StateWriteExt as _};
 use penumbra_sdk_distributions::component::{Distributions, StateReadExt as _, StateWriteExt as _};
 use penumbra_sdk_fee::component::{FeeComponent, StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_funding::component::Funding;
-use penumbra_sdk_funding::component::{StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_governance::component::{Governance, StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_ibc::component::{Ibc, StateWriteExt as _};
-use penumbra_sdk_ibc::StateReadExt as _;
 use penumbra_sdk_proto::core::app::v1::TransactionsByHeightResponse;
 use penumbra_sdk_proto::{DomainType, StateWriteProto as _};
 use penumbra_sdk_sct::component::clock::EpochRead;
@@ -43,9 +33,7 @@ use tracing::{instrument, Instrument};
 use crate::action_handler::AppActionHandler;
 use crate::event::EventAppParametersChange;
 use crate::genesis::AppState;
-use crate::params::change::ParameterChangeExt as _;
 use crate::params::AppParameters;
-use crate::{CommunityPoolStateReadExt, PenumbraHost};
 
 pub mod state_key;
 
@@ -86,11 +74,11 @@ impl App {
 
     /// Returns whether the application is ready to start.
     #[instrument(skip_all, ret)]
-    pub async fn is_ready(state: Snapshot) -> bool {
-        // If the chain is halted, we are not ready to start the application.
-        // This is a safety mechanism to prevent the chain from starting if it
-        // is in a halted state.
-        !state.is_chain_halted().await
+    ///
+    /// There is currently no halt mechanism (it lived in the governance
+    /// component), so the application is always ready.
+    pub async fn is_ready(_state: Snapshot) -> bool {
+        true
     }
 
     // StateDelta::apply only works when the StateDelta wraps an underlying
@@ -134,14 +122,7 @@ impl App {
                     )),
                 )
                 .await;
-                Ibc::init_chain(&mut state_tx, Some(&genesis.ibc_content)).await;
-                Auction::init_chain(&mut state_tx, Some(&genesis.auction_content)).await;
-                Dex::init_chain(&mut state_tx, Some(&genesis.dex_content)).await;
-                CommunityPool::init_chain(&mut state_tx, Some(&genesis.community_pool_content))
-                    .await;
-                Governance::init_chain(&mut state_tx, Some(&genesis.governance_content)).await;
                 FeeComponent::init_chain(&mut state_tx, Some(&genesis.fee_content)).await;
-                Funding::init_chain(&mut state_tx, Some(&genesis.funding_content)).await;
 
                 state_tx
                     .finish_block()
@@ -152,12 +133,7 @@ impl App {
                 ShieldedPool::init_chain(&mut state_tx, None).await;
                 Distributions::init_chain(&mut state_tx, None).await;
                 Staking::init_chain(&mut state_tx, None).await;
-                Ibc::init_chain(&mut state_tx, None).await;
-                Dex::init_chain(&mut state_tx, None).await;
-                Governance::init_chain(&mut state_tx, None).await;
-                CommunityPool::init_chain(&mut state_tx, None).await;
                 FeeComponent::init_chain(&mut state_tx, None).await;
-                Funding::init_chain(&mut state_tx, None).await;
             }
         };
 
@@ -177,13 +153,6 @@ impl App {
         &mut self,
         proposal: request::PrepareProposal,
     ) -> response::PrepareProposal {
-        if self.state.is_chain_halted().await {
-            // If we find ourselves preparing a proposal for a halted chain
-            // we stop abruptly to prevent any progress.
-            // The persistent halt mechanism will prevent restarts until we are ready.
-            process::exit(0);
-        }
-
         let mut included_txs = Vec::new();
         let num_candidate_txs = proposal.txs.len();
         tracing::debug!(
@@ -299,95 +268,21 @@ impl App {
     }
 
     pub async fn begin_block(&mut self, begin_block: &request::BeginBlock) -> Vec<abci::Event> {
-        let mut state_tx = StateDelta::new(self.state.clone());
-
-        // If a app parameter change is scheduled for this block, apply it here,
-        // before any other component has executed. This ensures that app
-        // parameter changes are consistently applied precisely at the boundary
-        // between blocks.
-        //
-        // Note that because _nothing_ has executed yet, we need to get the
-        // current height from the begin_block request, rather than from the
-        // state (it will be set by the SCT component, which executes first).
-        if let Some(change) = state_tx
-            .param_changes_for_height(begin_block.header.height.into())
-            .await
-            .expect("param changes should always be readable, even if unset")
-        {
-            let old_params = state_tx
-                .get_app_params()
-                .await
-                .expect("must be able to read app params");
-            match change.apply_changes(old_params) {
-                Ok(new_params) => {
-                    tracing::info!(?change, "applied app parameter change");
-                    state_tx.put_app_params(new_params.clone());
-                    state_tx.record_proto(
-                        EventAppParametersChange {
-                            new_parameters: new_params,
-                        }
-                        .to_proto(),
-                    )
-                }
-                Err(e) => {
-                    // N.B. this is an "info" rather than "warn" because it does not report
-                    // a problem with _this instance of the application_, but rather is an expected
-                    // behavior.
-                    tracing::info!(?change, ?e, "failed to apply approved app parameter change");
-                }
-            }
-        }
+        let state_tx = StateDelta::new(self.state.clone());
 
         // Run each of the begin block handlers for each component, in sequence:
         let mut arc_state_tx = Arc::new(state_tx);
         Sct::begin_block(&mut arc_state_tx, begin_block).await;
         ShieldedPool::begin_block(&mut arc_state_tx, begin_block).await;
         Distributions::begin_block(&mut arc_state_tx, begin_block).await;
-        Ibc::begin_block::<PenumbraHost, StateDelta<Arc<StateDelta<cnidarium::Snapshot>>>>(
-            &mut arc_state_tx,
-            begin_block,
-        )
-        .await;
-        Auction::begin_block(&mut arc_state_tx, begin_block).await;
-        Dex::begin_block(&mut arc_state_tx, begin_block).await;
-        CommunityPool::begin_block(&mut arc_state_tx, begin_block).await;
-        Governance::begin_block(&mut arc_state_tx, begin_block).await;
         Staking::begin_block(&mut arc_state_tx, begin_block).await;
         FeeComponent::begin_block(&mut arc_state_tx, begin_block).await;
-        Funding::begin_block(&mut arc_state_tx, begin_block).await;
 
         let state_tx = Arc::try_unwrap(arc_state_tx)
             .expect("components did not retain copies of shared state");
 
-        // Apply the state from `begin_block` and return the events (we'll append to them if
-        // necessary based on the results of applying the Community Pool transactions queued)
-        let mut events = self.apply(state_tx);
-
-        // Deliver Community Pool transactions here, before any other block processing (effectively adding
-        // synthetic transactions slotted in after the start of the block but before any user
-        // transactions)
-        let pending_transactions = self
-            .state
-            .pending_community_pool_transactions()
-            .await
-            .expect("Community Pool transactions should always be readable");
-        for transaction in pending_transactions {
-            // NOTE: We are *intentionally* using `deliver_tx_allowing_community_pool_spends` here, rather than
-            // `deliver_tx`, because here is the **ONLY** place we want to permit Community Pool spends, when
-            // delivering transactions that have been scheduled by the chain itself for delivery.
-            tracing::info!(?transaction, "delivering Community Pool transaction");
-            match self
-                .deliver_tx_allowing_community_pool_spends(Arc::new(transaction))
-                .await
-            {
-                Err(error) => {
-                    tracing::warn!(?error, "failed to deliver Community Pool transaction");
-                }
-                Ok(community_pool_tx_events) => events.extend(community_pool_tx_events),
-            }
-        }
-
-        events
+        // Apply the state from `begin_block` and return the events.
+        self.apply(state_tx)
     }
 
     /// Wrapper function for [`Self::deliver_tx`]  that decodes from bytes.
@@ -399,26 +294,6 @@ impl App {
     }
 
     pub async fn deliver_tx(&mut self, tx: Arc<Transaction>) -> Result<Vec<abci::Event>> {
-        // Ensure that any normally-delivered transaction (originating from a user) does not contain
-        // any Community Pool spends or outputs; the only place those are permitted is transactions originating
-        // from the chain itself:
-        anyhow::ensure!(
-            tx.community_pool_spends().peekable().peek().is_none(),
-            "Community Pool spends are not permitted in user-submitted transactions"
-        );
-        anyhow::ensure!(
-            tx.community_pool_outputs().peekable().peek().is_none(),
-            "Community Pool outputs are not permitted in user-submitted transactions"
-        );
-
-        // Now that we've ensured that there are not any Community Pool spends or outputs, we can deliver the transaction:
-        self.deliver_tx_allowing_community_pool_spends(tx).await
-    }
-
-    async fn deliver_tx_allowing_community_pool_spends(
-        &mut self,
-        tx: Arc<Transaction>,
-    ) -> Result<Vec<abci::Event>> {
         // Both stateful and stateless checks take the transaction as
         // verification context.  The separate clone of the Arc<Transaction>
         // means it can be passed through the whole tree of checks.
@@ -478,14 +353,8 @@ impl App {
         Sct::end_block(&mut arc_state_tx, end_block).await;
         ShieldedPool::end_block(&mut arc_state_tx, end_block).await;
         Distributions::end_block(&mut arc_state_tx, end_block).await;
-        Ibc::end_block(&mut arc_state_tx, end_block).await;
-        Auction::end_block(&mut arc_state_tx, end_block).await;
-        Dex::end_block(&mut arc_state_tx, end_block).await;
-        CommunityPool::end_block(&mut arc_state_tx, end_block).await;
-        Governance::end_block(&mut arc_state_tx, end_block).await;
         Staking::end_block(&mut arc_state_tx, end_block).await;
         FeeComponent::end_block(&mut arc_state_tx, end_block).await;
-        Funding::end_block(&mut arc_state_tx, end_block).await;
         let mut state_tx = Arc::try_unwrap(arc_state_tx)
             .expect("components did not retain copies of shared state");
         tracing::debug!("finished app components' `end_block` hooks");
@@ -507,15 +376,8 @@ impl App {
                 .expect("able to get epoch duration in end_block"),
         ) || state_tx.is_epoch_ending_early().await;
 
-        // If a chain upgrade is scheduled for the next block, we trigger an early epoch change
-        // so that the upgraded chain starts at a clean epoch boundary.
-        let is_chain_upgrade = state_tx
-            .is_pre_upgrade_height()
-            .await
-            .expect("able to detect upgrade heights");
-
-        if is_end_epoch || is_chain_upgrade {
-            tracing::info!(%is_end_epoch, %is_chain_upgrade, ?current_height, "ending epoch");
+        if is_end_epoch {
+            tracing::info!(?current_height, "ending epoch");
 
             let mut arc_state_tx = Arc::new(state_tx);
 
@@ -525,21 +387,6 @@ impl App {
             Distributions::end_epoch(&mut arc_state_tx)
                 .await
                 .expect("able to call end_epoch on Distributions component");
-            Ibc::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on IBC component");
-            Auction::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on auction component");
-            Dex::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on dex component");
-            CommunityPool::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on Community Pool component");
-            Governance::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on Governance component");
             ShieldedPool::end_epoch(&mut arc_state_tx)
                 .await
                 .expect("able to call end_epoch on shielded pool component");
@@ -549,9 +396,6 @@ impl App {
             FeeComponent::end_epoch(&mut arc_state_tx)
                 .await
                 .expect("able to call end_epoch on Fee component");
-            Funding::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on Funding component");
 
             let mut state_tx = Arc::try_unwrap(arc_state_tx)
                 .expect("components did not retain copies of shared state");
@@ -597,42 +441,14 @@ impl App {
     pub async fn commit(&mut self, storage: Storage) -> RootHash {
         // We need to extract the State we've built up to commit it.  Fill in a dummy state.
         let dummy_state = StateDelta::new(storage.latest_snapshot());
-        let mut state = Arc::try_unwrap(std::mem::replace(&mut self.state, Arc::new(dummy_state)))
+        let state = Arc::try_unwrap(std::mem::replace(&mut self.state, Arc::new(dummy_state)))
             .expect("we have exclusive ownership of the State at commit()");
-
-        // Check if an emergency halt has been signaled.
-        let should_halt = state.is_chain_halted().await;
-
-        let is_pre_upgrade_height = state
-            .is_pre_upgrade_height()
-            .await
-            .expect("must be able to read upgrade height");
-
-        // If the next height is an upgrade height, we signal a halt and turn
-        // a `halt_bit` on which will prevent the chain from restarting without
-        // running a migration.
-        if is_pre_upgrade_height {
-            tracing::info!("pre-upgrade height reached, signaling halt");
-            state.signal_halt();
-        }
 
         // Commit the pending writes, clearing the state.
         let jmt_root = storage
             .commit(state)
             .await
             .expect("must be able to successfully commit to storage");
-
-        // We want to halt the node, but not before we submit an ABCI `Commit`
-        // response to `CometBFT`. To do this, we schedule a process exit in `2s`,
-        // assuming a `5s` timeout.
-        // See #4443 for more context.
-        if should_halt || is_pre_upgrade_height {
-            tokio::spawn(async move {
-                sleep(Duration::from_secs(2)).await;
-                tracing::info!("halt signal recorded, exiting process");
-                std::process::exit(0);
-            });
-        }
 
         tracing::debug!(?jmt_root, "finished committing state");
 
@@ -692,32 +508,19 @@ pub trait StateReadExt: StateRead {
     /// Returns the set of app parameters
     async fn get_app_params(&self) -> Result<AppParameters> {
         let chain_id = self.get_chain_id().await?;
-        let community_pool_params: penumbra_sdk_community_pool::params::CommunityPoolParameters =
-            self.get_community_pool_params().await?;
         let distributions_params = self.get_distributions_params().await?;
-        let ibc_params = self.get_ibc_params().await?;
         let fee_params = self.get_fee_params().await?;
-        let funding_params = self.get_funding_params().await?;
-        let governance_params = self.get_governance_params().await?;
         let sct_params = self.get_sct_params().await?;
         let shielded_pool_params = self.get_shielded_pool_params().await?;
         let stake_params = self.get_stake_params().await?;
-        let dex_params = self.get_dex_params().await?;
-        let auction_params = self.get_auction_params().await?;
 
         Ok(AppParameters {
             chain_id,
-            auction_params,
-            community_pool_params,
             distributions_params,
             fee_params,
-            funding_params,
-            governance_params,
-            ibc_params,
             sct_params,
             shielded_pool_params,
             stake_params,
-            dex_params,
         })
     }
 
@@ -746,11 +549,8 @@ pub trait StateReadExt: StateRead {
 impl<
         T: StateRead
             + penumbra_sdk_stake::StateReadExt
-            + penumbra_sdk_governance::component::StateReadExt
             + penumbra_sdk_fee::component::StateReadExt
-            + penumbra_sdk_community_pool::component::StateReadExt
             + penumbra_sdk_sct::component::clock::EpochRead
-            + penumbra_sdk_ibc::component::StateReadExt
             + penumbra_sdk_distributions::component::StateReadExt
             + ?Sized,
     > StateReadExt for T
@@ -796,17 +596,11 @@ pub trait StateWriteExt: StateWrite {
         // To make sure we don't forget to write any parts, destructure the entire params
         let AppParameters {
             chain_id,
-            auction_params,
-            community_pool_params,
             distributions_params,
             fee_params,
-            funding_params,
-            governance_params,
-            ibc_params,
             sct_params,
             shielded_pool_params,
             stake_params,
-            dex_params,
         } = params;
 
         // Ignore writes to the chain_id
@@ -814,18 +608,11 @@ pub trait StateWriteExt: StateWrite {
         // until the IBC host chain changes land.
         // See: https://github.com/penumbra-zone/penumbra/issues/3617#issuecomment-1917708221
         std::mem::drop(chain_id);
-
-        self.put_auction_params(auction_params);
-        self.put_community_pool_params(community_pool_params);
         self.put_distributions_params(distributions_params);
         self.put_fee_params(fee_params);
-        self.put_funding_params(funding_params);
-        self.put_governance_params(governance_params);
-        self.put_ibc_params(ibc_params);
         self.put_sct_params(sct_params);
         self.put_shielded_pool_params(shielded_pool_params);
         self.put_stake_params(stake_params);
-        self.put_dex_params(dex_params);
     }
 }
 

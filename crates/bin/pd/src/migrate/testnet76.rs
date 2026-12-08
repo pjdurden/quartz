@@ -8,8 +8,6 @@ use jmt::RootHash;
 use pbjson_types::Any;
 use penumbra_sdk_app::app::StateReadExt as _;
 use penumbra_sdk_asset::Balance;
-use penumbra_sdk_auction::auction::dutch::DutchAuction;
-use penumbra_sdk_governance::StateWriteExt;
 use penumbra_sdk_proto::{DomainType, StateReadProto, StateWriteProto};
 use penumbra_sdk_sct::component::clock::{EpochManager, EpochRead};
 use penumbra_sdk_shielded_pool::params::ShieldedPoolParameters;

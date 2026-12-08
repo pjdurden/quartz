@@ -88,29 +88,6 @@ impl ActionList {
     pub fn push<A: Into<ActionPlan>>(&mut self, action: A) {
         let plan = action.into();
 
-        // Special case: if the plan is a `SwapClaimPlan`, adjust the fee to include the
-        // prepaid fee contributed by the swap claim. This helps ensure that the value
-        // released by the swap claim is used to pay the fee, rather than generating change.
-        if let ActionPlan::SwapClaim(claim) = &plan {
-            let claim_fee = claim.swap_plaintext.claim_fee;
-            if self.fee.amount() == Amount::zero() {
-                // If the fee is currently zero, set it to the claim fee,
-                // regardless of fee token, i.e., set the fee token to match
-                // the swap claim.
-                self.fee = claim_fee;
-            } else if self.fee.asset_matches(&claim_fee) {
-                // Otherwise, if the fee token matches, accumulate the amount
-                // released by the swap claim into the fee, rather than letting it
-                // be handled as change.
-                self.fee.0.amount += claim_fee.amount();
-            } else {
-                // In this situation, the fee has been manually set to a
-                // different token than was released by the swap claim. So we
-                // can't accumulate the swap claim fee into it, and it will
-                // produce change instead.
-            }
-        }
-
         self.actions.push(plan);
     }
 

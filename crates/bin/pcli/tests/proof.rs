@@ -4,16 +4,7 @@
 use decaf377::{Fq, Fr};
 use decaf377_rdsa::{SigningKey, SpendAuth, VerificationKey};
 use penumbra_sdk_asset::{asset, Balance, Value};
-use penumbra_sdk_dex::swap::proof::{SwapProofPrivate, SwapProofPublic};
-use penumbra_sdk_dex::swap_claim::{SwapClaimProofPrivate, SwapClaimProofPublic};
-use penumbra_sdk_dex::{
-    swap::proof::SwapProof, swap::SwapPlaintext, swap_claim::proof::SwapClaimProof,
-    BatchSwapOutputData, TradingPair,
-};
 use penumbra_sdk_fee::Fee;
-use penumbra_sdk_governance::{
-    DelegatorVoteProof, DelegatorVoteProofPrivate, DelegatorVoteProofPublic,
-};
 use penumbra_sdk_keys::keys::{Bip44Path, SeedPhrase, SpendKey};
 use penumbra_sdk_num::Amount;
 use penumbra_sdk_proof_params::{

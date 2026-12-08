@@ -1,7 +1,6 @@
-use std::{collections::BTreeMap, convert::TryFrom};
+use std::convert::TryFrom;
 
 use anyhow::Result;
-use penumbra_sdk_dex::{BatchSwapOutputData, TradingPair};
 use penumbra_sdk_fee::GasPrices;
 use penumbra_sdk_proto::{
     core::component::compact_block::v1::CompactBlockRangeResponse,
@@ -30,10 +29,6 @@ pub struct CompactBlock {
     pub epoch_root: Option<epoch::Root>,
     /// Latest FMD parameters. `None` if unchanged.
     pub fmd_parameters: Option<fmd::Parameters>,
-    /// If the block indicated a proposal was being started.
-    pub proposal_started: bool,
-    /// Output prices for batch swaps occurring in this block.
-    pub swap_outputs: BTreeMap<TradingPair, BatchSwapOutputData>,
     /// Set if the app parameters have been updated. Notifies the client that it should re-sync from the fullnode RPC.
     pub app_parameters_updated: bool,
     /// Updated gas prices for the native token, if they have changed.
@@ -57,8 +52,6 @@ impl Default for CompactBlock {
             block_root: block::Finalized::default().root(),
             epoch_root: None,
             fmd_parameters: None,
-            proposal_started: false,
-            swap_outputs: BTreeMap::new(),
             app_parameters_updated: false,
             gas_prices: None,
             alt_gas_prices: Vec::new(),
@@ -73,7 +66,6 @@ impl CompactBlock {
         !self.state_payloads.is_empty() // need to scan notes
             || !self.nullifiers.is_empty() // need to collect nullifiers
             || self.fmd_parameters.is_some() // need to save latest FMD parameters
-            || self.proposal_started // need to process proposal start
             || self.app_parameters_updated // need to save latest app parameters
             || self.gas_prices.is_some() // need to save latest gas prices
             || !self.alt_gas_prices.is_empty() // need to save latest alt gas prices
@@ -98,8 +90,8 @@ impl From<CompactBlock> for pb::CompactBlock {
             },
             epoch_root: cb.epoch_root.map(Into::into),
             fmd_parameters: cb.fmd_parameters.map(Into::into),
-            proposal_started: cb.proposal_started,
-            swap_outputs: cb.swap_outputs.into_values().map(Into::into).collect(),
+            proposal_started: false,
+            swap_outputs: Vec::new(),
             app_parameters_updated: cb.app_parameters_updated,
             gas_prices: cb.gas_prices.map(Into::into),
             alt_gas_prices: cb.alt_gas_prices.into_iter().map(Into::into).collect(),
@@ -119,12 +111,6 @@ impl TryFrom<pb::CompactBlock> for CompactBlock {
                 .into_iter()
                 .map(StatePayload::try_from)
                 .collect::<Result<Vec<StatePayload>>>()?,
-            swap_outputs: value
-                .swap_outputs
-                .into_iter()
-                .map(BatchSwapOutputData::try_from)
-                .map(|s| s.map(|swap_output| (swap_output.trading_pair, swap_output)))
-                .collect::<Result<BTreeMap<TradingPair, BatchSwapOutputData>>>()?,
             nullifiers: value
                 .nullifiers
                 .into_iter()
@@ -138,7 +124,6 @@ impl TryFrom<pb::CompactBlock> for CompactBlock {
                 .unwrap_or_else(|| block::Finalized::default().root()),
             epoch_root: value.epoch_root.map(TryInto::try_into).transpose()?,
             fmd_parameters: value.fmd_parameters.map(TryInto::try_into).transpose()?,
-            proposal_started: value.proposal_started,
             app_parameters_updated: value.app_parameters_updated,
             gas_prices: value.gas_prices.map(TryInto::try_into).transpose()?,
             alt_gas_prices: value

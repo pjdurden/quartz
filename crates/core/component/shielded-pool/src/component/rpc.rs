@@ -12,8 +12,6 @@ use tracing::instrument;
 
 use super::AssetRegistryRead;
 
-mod bank_query;
-mod transfer_query;
 
 // TODO: Hide this and only expose a Router?
 pub struct Server {

@@ -6,8 +6,6 @@ use cnidarium::{EscapedByteSlice, Snapshot, StateDelta, StateRead, StateWrite, S
 use futures::StreamExt as _;
 use jmt::RootHash;
 use penumbra_sdk_app::{app::StateReadExt as _, SUBSTORE_PREFIXES};
-use penumbra_sdk_auction::{params::AuctionParameters, StateWriteExt};
-use penumbra_sdk_dex::SwapExecution;
 use penumbra_sdk_num::Amount;
 use penumbra_sdk_proto::{penumbra::core::component as pb, StateReadProto, StateWriteProto};
 use penumbra_sdk_sct::component::clock::{EpochManager, EpochRead};

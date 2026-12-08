@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 
 use penumbra_sdk_app::params::AppParameters;
-use penumbra_sdk_governance::{change::ParameterChange, Proposal, ProposalPayload};
 use penumbra_sdk_proto::DomainType;
 use penumbra_sdk_transaction::TransactionPlan;
 
@@ -73,15 +72,6 @@ pub enum ProposalKindCmd {
     Emergency,
     /// Generate a template for a parameter change proposal.
     ParameterChange,
-    /// Generate a template for a Community Pool spend proposal.
-    CommunityPoolSpend {
-        /// The transaction plan to include in the proposal, in JSON format.
-        ///
-        /// If not specified, the default empty transaction plan will be included, to be replaced
-        /// in the template before submission.
-        #[clap(long)]
-        transaction_plan: Option<camino::Utf8PathBuf>,
-    },
     /// Generate a template for an upgrade proposal,
     UpgradePlan,
 }
@@ -98,24 +88,6 @@ impl ProposalKindCmd {
                 ProposalPayload::ParameterChange(ParameterChange::encode_parameters(
                     serde_json::value::to_value(app_params.clone())?,
                 ))
-            }
-            ProposalKindCmd::CommunityPoolSpend { transaction_plan } => {
-                if let Some(file) = transaction_plan {
-                    ProposalPayload::CommunityPoolSpend {
-                        transaction_plan: serde_json::from_reader(
-                            std::fs::File::open(file).with_context(|| {
-                                format!("Failed to open transaction plan file {:?}", file)
-                            })?,
-                        )
-                        .with_context(|| {
-                            format!("Failed to parse transaction plan file {:?}", file)
-                        })?,
-                    }
-                } else {
-                    ProposalPayload::CommunityPoolSpend {
-                        transaction_plan: TransactionPlan::default().encode_to_vec(),
-                    }
-                }
             }
             ProposalKindCmd::UpgradePlan { .. } => ProposalPayload::UpgradePlan { height: 0 },
         };

@@ -28,14 +28,7 @@ use regex::Regex;
 
 use liquidity_position::PositionCmd;
 use penumbra_sdk_asset::{asset, asset::Metadata, Value, STAKING_TOKEN_ASSET_ID};
-use penumbra_sdk_dex::{
-    lp::position::{self, Position, State},
-    swap_claim::SwapClaimPlan,
-};
 use penumbra_sdk_fee::FeeTier;
-use penumbra_sdk_governance::{
-    proposal::ProposalToml, proposal_state::State as ProposalState, Vote,
-};
 use penumbra_sdk_keys::{keys::AddressIndex, Address};
 use penumbra_sdk_num::Amount;
 use penumbra_sdk_proto::core::app::v1::{
@@ -195,28 +188,6 @@ pub enum TxCmd {
         #[clap(short, long, default_value_t)]
         fee_tier: FeeTier,
     },
-    /// Swap tokens of one denomination for another using the DEX.
-    ///
-    /// Swaps are batched and executed at the market-clearing price.
-    ///
-    /// A swap generates two transactions: an initial "swap" transaction that
-    /// submits the swap, and a "swap claim" transaction that privately mints
-    /// the output funds once the batch has executed.  The second transaction
-    /// will be created and submitted automatically.
-    #[clap(display_order = 300)]
-    Swap {
-        /// The input amount to swap, written as a typed value 1.87penumbra, 12cubes, etc.
-        input: String,
-        /// The denomination to swap the input into, e.g. `gm`
-        #[clap(long, display_order = 100)]
-        into: String,
-        /// Only spend funds originally received by the given account.
-        #[clap(long, default_value = "0", display_order = 300)]
-        source: u32,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
-    },
     /// Vote on a governance proposal in your role as a delegator (see also: `pcli validator vote`).
     #[clap(display_order = 400)]
     Vote {
@@ -233,19 +204,6 @@ pub enum TxCmd {
     /// Submit or withdraw a governance proposal.
     #[clap(display_order = 500, subcommand)]
     Proposal(ProposalCmd),
-    /// Deposit funds into the Community Pool.
-    #[clap(display_order = 600)]
-    CommunityPoolDeposit {
-        /// The amounts to send, written as typed values 1.87penumbra, 12cubes, etc.
-        #[clap(min_values = 1, required = true)]
-        values: Vec<String>,
-        /// Only spend funds originally received by the given account.
-        #[clap(long, default_value = "0", display_order = 300)]
-        source: u32,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
-    },
     /// Manage liquidity positions.
     #[clap(display_order = 500, subcommand, visible_alias = "lp")]
     Position(PositionCmd),
@@ -373,14 +331,12 @@ impl TxCmd {
         match self {
             TxCmd::Send { .. } => false,
             TxCmd::Sweep { .. } => false,
-            TxCmd::Swap { .. } => false,
             TxCmd::Delegate { .. } => false,
             TxCmd::DelegateMany { .. } => false,
             TxCmd::Undelegate { .. } => false,
             TxCmd::UndelegateClaim { .. } => false,
             TxCmd::Vote { .. } => false,
             TxCmd::Proposal(proposal_cmd) => proposal_cmd.offline(),
-            TxCmd::CommunityPoolDeposit { .. } => false,
             TxCmd::Position(lp_cmd) => lp_cmd.offline(),
             TxCmd::Withdraw { .. } => false,
             TxCmd::Auction(_) => false,
@@ -442,33 +398,6 @@ impl TxCmd {
                     )
                     .await
                     .context("can't build send transaction")?;
-                app.build_and_submit_transaction(plan).await?;
-            }
-            TxCmd::CommunityPoolDeposit {
-                values,
-                source,
-                fee_tier,
-            } => {
-                let values = values
-                    .iter()
-                    .map(|v| v.parse())
-                    .collect::<Result<Vec<Value>, _>>()?;
-
-                let mut planner = Planner::new(OsRng);
-                planner
-                    .set_gas_prices(gas_prices)
-                    .set_fee_tier((*fee_tier).into());
-                for value in values {
-                    planner.community_pool_deposit(value);
-                }
-                let plan = planner
-                    .plan(
-                        app.view
-                            .as_mut()
-                            .context("view service must be initialized")?,
-                        AddressIndex::new(*source),
-                    )
-                    .await?;
                 app.build_and_submit_transaction(plan).await?;
             }
             TxCmd::Sweep => loop {

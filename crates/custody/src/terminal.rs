@@ -1,5 +1,4 @@
 use anyhow::Result;
-use penumbra_sdk_governance::ValidatorVoteBody;
 use penumbra_sdk_proto::DomainType;
 use penumbra_sdk_stake::validator::Validator;
 use penumbra_sdk_transaction::TransactionPlan;
@@ -10,7 +9,6 @@ use tonic::async_trait;
 pub enum SigningRequest {
     TransactionPlan(TransactionPlan),
     ValidatorDefinition(Validator),
-    ValidatorVote(ValidatorVoteBody),
 }
 /// A trait abstracting over the kind of terminal interface we expect.
 ///

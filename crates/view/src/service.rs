@@ -9,9 +9,6 @@ use async_stream::try_stream;
 use camino::Utf8Path;
 use decaf377::Fq;
 use futures::stream::{self, StreamExt, TryStreamExt};
-use penumbra_sdk_auction::auction::dutch::actions::view::{
-    ActionDutchAuctionScheduleView, ActionDutchAuctionWithdrawView,
-};
 use rand::Rng;
 use rand_core::OsRng;
 use tap::{Tap, TapFallible};
@@ -24,14 +21,6 @@ use tracing::{instrument, Instrument};
 use url::Url;
 
 use penumbra_sdk_asset::{asset, asset::Metadata, Value};
-use penumbra_sdk_dex::{
-    lp::{
-        position::{self, Position},
-        Reserves,
-    },
-    swap_claim::SwapClaimPlan,
-    TradingPair,
-};
 use penumbra_sdk_fee::Fee;
 use penumbra_sdk_keys::{
     keys::WalletId,
@@ -253,9 +242,6 @@ impl ViewServer {
                         .filter_map(|action| match action {
                             penumbra_sdk_transaction::Action::Spend(spend) => Some(spend.body.nullifier),
                             /*
-                            penumbra_sdk_transaction::Action::SwapClaim(swap_claim) => {
-                                Some(swap_claim.body.nullifier)
-                            }
                              */
                             _ => None,
                         })
@@ -953,33 +939,6 @@ impl ViewService for ViewServer {
                             .insert(nullifier, spendable_note_record.note);
                     }
                 }
-                Action::SwapClaim(claim) => {
-                    let output_1_record = self
-                        .storage
-                        .note_by_commitment(claim.body.output_1_commitment, false)
-                        .await
-                        .map_err(|e| {
-                            tonic::Status::internal(format!(
-                                "Error retrieving first SwapClaim output note record: {:#}",
-                                e
-                            ))
-                        })?;
-                    let output_2_record = self
-                        .storage
-                        .note_by_commitment(claim.body.output_2_commitment, false)
-                        .await
-                        .map_err(|e| {
-                            tonic::Status::internal(format!(
-                                "Error retrieving second SwapClaim output note record: {:#}",
-                                e
-                            ))
-                        })?;
-
-                    txp.advice_notes
-                        .insert(claim.body.output_1_commitment, output_1_record.note);
-                    txp.advice_notes
-                        .insert(claim.body.output_2_commitment, output_2_record.note);
-                }
                 _ => {}
             }
         }
@@ -991,7 +950,6 @@ impl ViewService for ViewServer {
         let mut address_views = BTreeMap::new();
         let mut asset_ids = BTreeSet::new();
         for action_view in min_view.action_views() {
-            use penumbra_sdk_dex::{swap::SwapView, swap_claim::SwapClaimView};
             use penumbra_sdk_transaction::view::action_view::{
                 ActionView, DelegatorVoteView, OutputView, SpendView,
             };
@@ -1012,45 +970,7 @@ impl ViewService for ViewServer {
                     })?;
                     address_views.insert(memo.return_address(), fvk.view_address(address));
                 }
-                ActionView::Swap(SwapView::Visible { swap_plaintext, .. }) => {
-                    let address = swap_plaintext.claim_address.clone();
-                    address_views.insert(address.clone(), fvk.view_address(address));
-                    asset_ids.insert(swap_plaintext.trading_pair.asset_1());
-                    asset_ids.insert(swap_plaintext.trading_pair.asset_2());
-                }
-                ActionView::SwapClaim(SwapClaimView::Visible {
-                    output_1, output_2, ..
-                }) => {
-                    // Both will be sent to the same address so this only needs to be added once
-                    let address = output_1.address();
-                    address_views.insert(address.clone(), fvk.view_address(address));
-                    asset_ids.insert(output_1.asset_id());
-                    asset_ids.insert(output_2.asset_id());
-                }
-                ActionView::DelegatorVote(DelegatorVoteView::Visible { note, .. }) => {
-                    let address = note.address();
-                    address_views.insert(address.clone(), fvk.view_address(address));
-                    asset_ids.insert(note.asset_id());
-                }
-                ActionView::ActionDutchAuctionWithdraw(ActionDutchAuctionWithdrawView {
-                    action: _,
-                    reserves,
-                }) => {
-                    // previous comment: /* no-op for now - i'm not totally sure we have all the necessary data to attribute specific note openings to this view */
-                    // to this cronokirby replied: well, we can however at least fill in some asset ids!
-                    for value in reserves {
-                        asset_ids.insert(value.asset_id());
-                    }
-                }
                 // We can populate asset ids for the assets involved in the auction
-                ActionView::ActionDutchAuctionSchedule(ActionDutchAuctionScheduleView {
-                    action,
-                    ..
-                }) => {
-                    let description = &action.description;
-                    asset_ids.insert(description.input.asset_id);
-                    asset_ids.insert(description.output_id);
-                }
                 _ => {}
             }
         }

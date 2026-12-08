@@ -5,7 +5,6 @@ use camino::Utf8Path;
 use decaf377::Fq;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
-use penumbra_sdk_auction::auction::AuctionId;
 use r2d2_sqlite::{
     rusqlite::{OpenFlags, OptionalExtension},
     SqliteConnectionManager,
@@ -21,10 +20,6 @@ use url::Url;
 
 use penumbra_sdk_app::params::AppParameters;
 use penumbra_sdk_asset::{asset, asset::Id, asset::Metadata, Value};
-use penumbra_sdk_dex::{
-    lp::position::{self, Position, State},
-    TradingPair,
-};
 use penumbra_sdk_fee::GasPrices;
 use penumbra_sdk_keys::{keys::AddressIndex, Address, FullViewingKey};
 use penumbra_sdk_num::Amount;

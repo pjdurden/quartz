@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use penumbra_sdk_compact_block::{CompactBlock, StatePayload};
-use penumbra_sdk_dex::swap::{SwapPayload, SwapPlaintext};
 use penumbra_sdk_fee::GasPrices;
 use penumbra_sdk_keys::FullViewingKey;
 use penumbra_sdk_sct::Nullifier;
@@ -76,9 +75,6 @@ pub async fn scan_block(
         match payload {
             StatePayload::Note { note, .. } => {
                 note_decryptions.push(trial_decrypt_note((**note).clone()));
-            }
-            StatePayload::Swap { swap, .. } => {
-                swap_decryptions.push(trial_decrypt_swap((**swap).clone()));
             }
             StatePayload::RolledUp { commitment, .. } => unknown_commitments.push(*commitment),
         }

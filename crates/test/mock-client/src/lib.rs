@@ -1,7 +1,6 @@
 use anyhow::Error;
 use cnidarium::StateRead;
 use penumbra_sdk_compact_block::{component::StateReadExt as _, CompactBlock, StatePayload};
-use penumbra_sdk_dex::{swap::SwapPlaintext, swap_claim::SwapClaimPlan};
 use penumbra_sdk_keys::{keys::SpendKey, FullViewingKey};
 use penumbra_sdk_sct::{
     component::{clock::EpochRead, tree::SctRead},
@@ -121,41 +120,6 @@ impl MockClient {
                         }
                         None => {
                             self.sct.insert(Forget, payload.note_commitment)?;
-                        }
-                    }
-                }
-                StatePayload::Swap { swap: payload, .. } => {
-                    match payload.trial_decrypt(&self.fvk) {
-                        Some(swap) => {
-                            self.sct.insert(Keep, payload.commitment)?;
-                            // At this point, we need to retain the swap plaintext,
-                            // and also derive the expected output notes so we can
-                            // notice them while scanning later blocks.
-                            self.swaps.insert(payload.commitment, swap.clone());
-
-                            let batch_data =
-                                block.swap_outputs.get(&swap.trading_pair).ok_or_else(|| {
-                                    anyhow::anyhow!("server gave invalid compact block")
-                                })?;
-
-                            let (output_1, output_2) = swap.output_notes(batch_data);
-                            // Pre-insert the output notes into our notes table, so that
-                            // we can notice them when we scan the block where they are claimed.
-                            // TODO: We should handle tracking the nullifiers for these notes,
-                            // however they aren't inserted into the SCT at this point.
-                            // let nullifier_1 = self
-                            //     .nullifier(output_1.commit())
-                            //     .expect("newly inserted swap should be present in sct");
-                            // let nullifier_2 = self
-                            //     .nullifier(output_2.commit())
-                            //     .expect("newly inserted swap should be present in sct");
-                            self.notes.insert(output_1.commit(), output_1.clone());
-                            // self.nullifiers.insert(output_1.commit(), nullifier_1);
-                            self.notes.insert(output_2.commit(), output_2.clone());
-                            // self.nullifiers.insert(output_2.commit(), nullifier_2);
-                        }
-                        None => {
-                            self.sct.insert(Forget, payload.commitment)?;
                         }
                     }
                 }

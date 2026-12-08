@@ -8,13 +8,6 @@ use ark_ff::Zero;
 use decaf377::Fr;
 use decaf377_rdsa::{Binding, Signature, VerificationKey, VerificationKeyBytes};
 use penumbra_sdk_asset::Balance;
-use penumbra_sdk_community_pool::{CommunityPoolDeposit, CommunityPoolOutput, CommunityPoolSpend};
-use penumbra_sdk_dex::{
-    lp::action::{PositionClose, PositionOpen},
-    swap::Swap,
-};
-use penumbra_sdk_governance::{DelegatorVote, ProposalSubmit, ProposalWithdraw, ValidatorVote};
-use penumbra_sdk_ibc::IbcRelay;
 use penumbra_sdk_keys::{AddressView, FullViewingKey, PayloadKey};
 use penumbra_sdk_proto::{
     core::transaction::v1::{self as pbt},
@@ -154,10 +147,7 @@ impl Transaction {
             .map(|action| match action {
                 Action::Spend(_) => 1,
                 Action::Output(_) => 1,
-                Action::Swap(_) => 1,
-                Action::SwapClaim(_) => 1,
                 Action::UndelegateClaim(_) => 1,
-                Action::DelegatorVote(_) => 1,
                 _ => 0,
             })
             .sum()
@@ -219,12 +209,6 @@ impl Transaction {
 
         for action in self.actions() {
             match action {
-                Action::Swap(swap) => {
-                    let commitment = swap.body.payload.commitment;
-                    let payload_key = PayloadKey::derive_swap(fvk.outgoing(), commitment);
-
-                    result.insert(commitment, payload_key);
-                }
                 Action::Output(output) => {
                     // Outputs may be either incoming or outgoing; for an outgoing output
                     // we need to use the ovk_wrapped_key, and for an incoming output we need to
@@ -252,31 +236,12 @@ impl Transaction {
                         }
                     }
                 }
-                // These actions have no payload keys; they're listed explicitly
-                // for exhaustiveness.
-                Action::SwapClaim(_)
-                | Action::Spend(_)
+                // The remaining actions have no payload keys.
+                Action::Spend(_)
+                | Action::ValidatorDefinition(_)
                 | Action::Delegate(_)
                 | Action::Undelegate(_)
-                | Action::UndelegateClaim(_)
-                | Action::ValidatorDefinition(_)
-                | Action::IbcRelay(_)
-                | Action::ProposalSubmit(_)
-                | Action::ProposalWithdraw(_)
-                | Action::ValidatorVote(_)
-                | Action::DelegatorVote(_)
-                | Action::ProposalDepositClaim(_)
-                | Action::PositionOpen(_)
-                | Action::PositionClose(_)
-                | Action::PositionWithdraw(_)
-                | Action::Ics20Withdrawal(_)
-                | Action::CommunityPoolSpend(_)
-                | Action::CommunityPoolOutput(_)
-                | Action::CommunityPoolDeposit(_)
-                | Action::ActionDutchAuctionSchedule(_)
-                | Action::ActionDutchAuctionEnd(_)
-                | Action::ActionDutchAuctionWithdraw(_)
-                | Action::ActionLiquidityTournamentVote(_) => {}
+                | Action::UndelegateClaim(_) => {}
             }
         }
 
@@ -386,56 +351,6 @@ impl Transaction {
         })
     }
 
-    pub fn proposal_submits(&self) -> impl Iterator<Item = &ProposalSubmit> {
-        self.actions().filter_map(|action| {
-            if let Action::ProposalSubmit(s) = action {
-                Some(s)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn proposal_withdraws(&self) -> impl Iterator<Item = &ProposalWithdraw> {
-        self.actions().filter_map(|action| {
-            if let Action::ProposalWithdraw(w) = action {
-                Some(w)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn validator_votes(&self) -> impl Iterator<Item = &ValidatorVote> {
-        self.actions().filter_map(|action| {
-            if let Action::ValidatorVote(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn delegator_votes(&self) -> impl Iterator<Item = &DelegatorVote> {
-        self.actions().filter_map(|action| {
-            if let Action::DelegatorVote(v) = action {
-                Some(v)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn ibc_actions(&self) -> impl Iterator<Item = &IbcRelay> {
-        self.actions().filter_map(|action| {
-            if let Action::IbcRelay(ibc_action) = action {
-                Some(ibc_action)
-            } else {
-                None
-            }
-        })
-    }
-
     pub fn validator_definitions(
         &self,
     ) -> impl Iterator<Item = &penumbra_sdk_stake::validator::Definition> {
@@ -458,23 +373,12 @@ impl Transaction {
         })
     }
 
-    pub fn swaps(&self) -> impl Iterator<Item = &Swap> {
-        self.actions().filter_map(|action| {
-            if let Action::Swap(s) = action {
-                Some(s)
-            } else {
-                None
-            }
-        })
-    }
-
     pub fn spent_nullifiers(&self) -> impl Iterator<Item = Nullifier> + '_ {
         self.actions().filter_map(|action| {
             // Note: adding future actions that include nullifiers
             // will need to be matched here as well as Spends
             match action {
                 Action::Spend(spend) => Some(spend.body.nullifier),
-                Action::SwapClaim(swap_claim) => Some(swap_claim.body.nullifier),
                 _ => None,
             }
         })
@@ -489,71 +393,16 @@ impl Transaction {
                     Action::Output(output) => {
                         [Some(output.body.note_payload.note_commitment), None]
                     }
-                    Action::Swap(swap) => [Some(swap.body.payload.commitment), None],
-                    Action::SwapClaim(claim) => [
-                        Some(claim.body.output_1_commitment),
-                        Some(claim.body.output_2_commitment),
-                    ],
                     _ => [None, None],
                 }
             })
             .filter_map(|x| x)
     }
 
-    pub fn community_pool_deposits(&self) -> impl Iterator<Item = &CommunityPoolDeposit> {
-        self.actions().filter_map(|action| {
-            if let Action::CommunityPoolDeposit(d) = action {
-                Some(d)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn community_pool_spends(&self) -> impl Iterator<Item = &CommunityPoolSpend> {
-        self.actions().filter_map(|action| {
-            if let Action::CommunityPoolSpend(s) = action {
-                Some(s)
-            } else {
-                None
-            }
-        })
-    }
-
     pub fn spends(&self) -> impl Iterator<Item = &Spend> {
         self.actions().filter_map(|action| {
             if let Action::Spend(s) = action {
                 Some(s)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn community_pool_outputs(&self) -> impl Iterator<Item = &CommunityPoolOutput> {
-        self.actions().filter_map(|action| {
-            if let Action::CommunityPoolOutput(o) = action {
-                Some(o)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn position_openings(&self) -> impl Iterator<Item = &PositionOpen> {
-        self.actions().filter_map(|action| {
-            if let Action::PositionOpen(d) = action {
-                Some(d)
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn position_closings(&self) -> impl Iterator<Item = &PositionClose> {
-        self.actions().filter_map(|action| {
-            if let Action::PositionClose(d) = action {
-                Some(d)
             } else {
                 None
             }

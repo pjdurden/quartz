@@ -1,6 +1,5 @@
 use anyhow::{anyhow, Result};
 use futures::stream::TryStreamExt;
-use penumbra_sdk_dex::lp::position::{Position, State};
 use penumbra_sdk_proto::core::component::dex::v1::{
     query_service_client::QueryServiceClient as DexQueryServiceClient,
     LiquidityPositionsByIdRequest,

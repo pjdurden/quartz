@@ -50,11 +50,6 @@ impl From<CoordinatorRound1> for pb::CoordinatorRound1 {
                     ProtoValidator::from(validator).into(),
                 )),
             },
-            SigningRequest::ValidatorVote(vote) => Self {
-                request: Some(pb::coordinator_round1::Request::ValidatorVote(
-                    ProtoValidatorVoteBody::from(vote).into(),
-                )),
-            },
         }
     }
 }
@@ -72,9 +67,6 @@ impl TryFrom<pb::CoordinatorRound1> for CoordinatorRound1 {
             }),
             pb::coordinator_round1::Request::ValidatorDefinition(def) => Ok(Self {
                 request: SigningRequest::ValidatorDefinition(def.try_into()?),
-            }),
-            pb::coordinator_round1::Request::ValidatorVote(vote) => Ok(Self {
-                request: SigningRequest::ValidatorVote(vote.try_into()?),
             }),
         }
     }
@@ -326,7 +318,6 @@ fn required_signatures(request: &SigningRequest) -> usize {
                 + plan.lqt_vote_plans().count()
         }
         SigningRequest::ValidatorDefinition(_) => 1,
-        SigningRequest::ValidatorVote(_) => 1,
     }
 }
 
@@ -375,9 +366,6 @@ impl SigningRequest {
             }
             SigningRequest::ValidatorDefinition(validator) => ToBeSigned::ValidatorDefinitionBytes(
                 ProtoValidator::from(validator.clone()).encode_to_vec(),
-            ),
-            SigningRequest::ValidatorVote(vote) => ToBeSigned::ValidatorVoteBytes(
-                ProtoValidatorVoteBody::from(vote.clone()).encode_to_vec(),
             ),
         };
         Ok(out)
@@ -526,19 +514,6 @@ pub fn coordinator_round3(
                     .get(0)
                     .expect("same number of signing packages as signatures"),
                 &validator_definition_auth,
-                &config.public_key_package(),
-            )?))
-        }
-        SigningRequest::ValidatorVote(_) => {
-            let validator_vote_auth = share_maps
-                .get(0)
-                .ok_or_else(|| anyhow!("missing signature for validator vote"))?;
-            Ok(SigningResponse::ValidatorVote(frost::aggregate(
-                &state
-                    .signing_packages
-                    .get(0)
-                    .expect("same number of signing packages as signatures"),
-                &validator_vote_auth,
                 &config.public_key_package(),
             )?))
         }

@@ -6,7 +6,6 @@ use dialoguer::Confirm;
 use rand_core::OsRng;
 
 use penumbra_sdk_asset::Value;
-use penumbra_sdk_dex::{lp::position::Position, DirectedUnitPair};
 use penumbra_sdk_keys::keys::AddressIndex;
 use penumbra_sdk_num::{fixpoint::U128x128, Amount};
 use penumbra_sdk_proto::view::v1::GasPricesRequest;
