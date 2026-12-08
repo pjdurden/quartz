@@ -1,0 +1,15 @@
+[Unit]
+Description=Quartz consensus engine (cometbft-quartz)
+# The consensus engine connects to pd on 127.0.0.1:26658.
+After=quartz-pd.service
+Requires=quartz-pd.service
+
+[Service]
+User=quartz
+ExecStart=/usr/local/bin/cometbft-quartz start --home /var/lib/quartz/node0/cometbft
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

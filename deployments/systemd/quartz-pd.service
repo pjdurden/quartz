@@ -1,0 +1,16 @@
+[Unit]
+Description=Quartz node (pd)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=quartz
+ExecStart=/usr/local/bin/pd start --home /var/lib/quartz/node0/pd
+Restart=on-failure
+RestartSec=5
+# pd keeps many database files open.
+LimitNOFILE=65536
+# Environment=RUST_LOG=info,pd=debug
+
+[Install]
+WantedBy=multi-user.target
