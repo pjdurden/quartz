@@ -29,6 +29,7 @@ members = [
   "crates/crypto/eddy",
   "crates/crypto/proof-params",
   "crates/crypto/tct",
+  "crates/crypto/quartz-crypto",
   "crates/custody",
   "crates/custody-ledger-usb",
   "crates/misc/measure",

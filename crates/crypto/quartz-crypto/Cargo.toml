@@ -1,0 +1,37 @@
+[package]
+name = "quartz-crypto"
+version = { workspace = true }
+edition = "2021"
+license = { workspace = true }
+description = "Post-quantum cryptography for the Quartz shielded pool: hashing, keys, notes, commitment tree, note encryption and the transfer proof."
+
+[dependencies]
+p3-air = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-challenger = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-commit = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-dft = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-field = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-fri = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-keccak = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-koala-bear = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-matrix = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-merkle-tree = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-poseidon2 = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-symmetric = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3-uni-stark = { git = "https://github.com/Plonky3/Plonky3", rev = "0d803737b681774186cd283b1fd2d8e493655c82" }
+p3rand = { package = "rand", version = "0.10" }
+
+x-wing = { version = "0.1.1" }
+ml-dsa = { version = "0.1.2" }
+sha3 = "0.10"
+chacha20poly1305 = { workspace = true }
+bech32 = { workspace = true }
+postcard = { version = "1.1", features = ["alloc"] }
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+rand_core = { workspace = true, features = ["getrandom"] }
+hex = { workspace = true }
+zeroize = "1"
+
+[dev-dependencies]
+rand = { workspace = true }
