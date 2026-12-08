@@ -9,7 +9,7 @@ use penumbra_sdk_app::{
 };
 use penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID;
 use penumbra_sdk_fee::genesis::Content as FeeContent;
-use penumbra_sdk_keys::{keys::SpendKey, Address};
+use penumbra_sdk_keys::Address;
 use penumbra_sdk_sct::genesis::Content as SctContent;
 use penumbra_sdk_sct::params::SctParameters;
 use penumbra_sdk_shielded_pool::{
@@ -18,7 +18,7 @@ use penumbra_sdk_shielded_pool::{
 };
 use penumbra_sdk_stake::{
     genesis::Content as StakeContent, params::StakeParameters, validator::Validator,
-    DelegationToken, FundingStream, FundingStreams, GovernanceKey, IdentityKey,
+    DelegationToken, FundingStream, FundingStreams, IdentityKey,
 };
 use serde::{de, Deserialize};
 use std::{
@@ -267,8 +267,9 @@ impl NetworkConfig {
             consensus_params: tendermint::consensus::Params {
                 abci: AbciParams::default(),
                 block: tendermint::block::Size {
-                    // 1MB
-                    max_bytes: MAX_BLOCK_TXS_PAYLOAD_BYTES as u64,
+                    // 4MB of transactions, plus room for the header and
+                    // the previous block's validator signatures (3.4KB each).
+                    max_bytes: (MAX_BLOCK_TXS_PAYLOAD_BYTES + 1024 * 1024) as u64,
                     // Set to infinity since a chain running Penumbra won't use
                     // cometbft's notion of gas.
                     max_gas: -1,
@@ -285,7 +286,7 @@ impl NetworkConfig {
                     max_bytes: MAX_EVIDENCE_SIZE_BYTES as i64,
                 },
                 validator: tendermint::consensus::params::ValidatorParams {
-                    pub_key_types: vec![Algorithm::Ed25519],
+                    pub_key_types: vec![Algorithm::MlDsa65],
                 },
                 version: Some(tendermint::consensus::params::VersionParams { app: 0 }),
             },
@@ -463,7 +464,7 @@ pub struct NetworkValidator {
     /// on this address.
     pub external_address: Option<TendermintAddress>,
     pub peer_address_template: Option<String>,
-    #[serde(default)]
+    #[serde(skip)]
     pub keys: ValidatorKeys,
 }
 
@@ -480,12 +481,8 @@ impl NetworkValidator {
     }
     /// Generate initial delegation allocation for inclusion in genesis.
     pub fn delegation_allocation(&self) -> Result<Allocation> {
-        let spend_key = SpendKey::from(self.keys.validator_spend_key.clone());
-        let fvk = spend_key.full_viewing_key();
-        let ivk = fvk.incoming();
-        let (dest, _dtk_d) = ivk.payment_address(0u32.into());
-
-        let identity_key: IdentityKey = IdentityKey(fvk.spend_verification_key().clone().into());
+        let dest = self.keys.validator_spend_key.address();
+        let identity_key = IdentityKey::from_verification_key(&self.keys.validator_id_vk());
         let delegation_denom = DelegationToken::from(&identity_key).denom();
         Ok(Allocation {
             address: dest,
@@ -503,7 +500,7 @@ impl NetworkValidator {
     /// If an `external_address` was set, use that. Next, check for a `peer_address_template`.
     /// Finally, fall back to localhost.
     pub fn peering_address(&self) -> anyhow::Result<TendermintAddress> {
-        let tm_node_id = node::Id::from(self.keys.node_key_pk.ed25519().expect("ed25519 key"));
+        let tm_node_id: node::Id = self.keys.node_id();
         tracing::debug!(?self.name, ?self.external_address, ?self.peer_address_template, "Looking up peering_address");
         let r: TendermintAddress = match &self.external_address {
             // The `external_address` is a TendermintAddress, so unpack as enum to retrieve
@@ -584,9 +581,9 @@ impl TryFrom<&NetworkValidator> for Validator {
             // Currently there's no way to set validator keys beyond
             // manually editing the genesis.json. Otherwise they
             // will be randomly generated keys.
-            identity_key: IdentityKey(tv.keys.validator_id_vk.into()),
-            governance_key: GovernanceKey(tv.keys.validator_id_vk),
-            consensus_key: tv.keys.validator_cons_pk,
+            identity_key: IdentityKey::from_verification_key(&tv.keys.validator_id_vk()),
+            identity_verification_key: tv.keys.validator_id_vk(),
+            consensus_key: tv.keys.validator_cons.public_key,
             name: tv.name.clone(),
             website: tv.website.clone(),
             description: tv.description.clone(),

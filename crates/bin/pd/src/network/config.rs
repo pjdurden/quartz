@@ -1,13 +1,11 @@
 use anyhow::Context;
-use decaf377_rdsa::{SigningKey, SpendAuth, VerificationKey};
 use directories::UserDirs;
 use penumbra_sdk_app::genesis::AppState;
-use penumbra_sdk_custody::soft_kms::Config as SoftKmsConfig;
-use penumbra_sdk_keys::keys::{SpendKey, SpendKeyBytes};
+use penumbra_sdk_keys::keys::SpendKey;
+use quartz_crypto::sign::SigningKey;
 use rand::Rng;
 use rand_core::OsRng;
 use regex::{Captures, Regex};
-use serde::Deserialize;
 use std::{
     env::current_dir,
     fs::{self, File},
@@ -16,10 +14,8 @@ use std::{
     path::PathBuf,
     str::FromStr,
 };
-use tendermint::{node::Id, Genesis, Moniker, PrivateKey};
-use tendermint_config::{
-    net::Address as TendermintAddress, NodeKey, PrivValidatorKey, TendermintConfig,
-};
+use tendermint::{node::Id, Genesis, Moniker};
+use tendermint_config::{net::Address as TendermintAddress, TendermintConfig};
 use url::Url;
 
 use crate::network::generate::NetworkValidator;
@@ -92,28 +88,20 @@ impl NetworkTendermintConfig {
         cb_config_file.write_all(toml::to_string(&self.0)?.as_bytes())?;
 
         // Write this node's node_key.json
-        // the underlying type doesn't implement Copy or Clone (for the best)
-        let priv_key = tendermint::PrivateKey::Ed25519(
-            v.keys
-                .node_key_sk
-                .ed25519_signing_key()
-                .expect("node key has ed25519 signing key")
-                .clone(),
-        );
-
-        let node_key = NodeKey { priv_key };
         let cb_node_key_filepath = cb_config_dir.clone().join("node_key.json");
         tracing::debug!(cb_node_key_filepath = %cb_node_key_filepath.display(), "writing node key file");
-        let mut cb_node_key_file = File::create(cb_node_key_filepath)?;
-        cb_node_key_file.write_all(serde_json::to_string_pretty(&node_key)?.as_bytes())?;
+        write_secret_file(
+            &cb_node_key_filepath,
+            serde_json::to_string_pretty(&v.keys.node_key_json())?.as_bytes(),
+        )?;
 
         // Write this node's priv_validator_key.json
         let priv_validator_key_filepath = cb_config_dir.clone().join("priv_validator_key.json");
         tracing::debug!(priv_validator_key_filepath = %priv_validator_key_filepath.display(), "writing validator private key");
-        let mut priv_validator_key_file = File::create(priv_validator_key_filepath)?;
-        let priv_validator_key: PrivValidatorKey = v.keys.priv_validator_key()?;
-        priv_validator_key_file
-            .write_all(serde_json::to_string_pretty(&priv_validator_key)?.as_bytes())?;
+        write_secret_file(
+            &priv_validator_key_filepath,
+            serde_json::to_string_pretty(&v.keys.priv_validator_key_json())?.as_bytes(),
+        )?;
 
         // Write the initial validator state:
         let priv_validator_state_filepath = cb_data_dir.clone().join("priv_validator_state.json");
@@ -121,16 +109,15 @@ impl NetworkTendermintConfig {
         let mut priv_validator_state_file = File::create(priv_validator_state_filepath)?;
         priv_validator_state_file.write_all(NetworkValidator::initial_state().as_bytes())?;
 
-        // Write the validator's spend key:
-        let validator_spend_key_filepath = cb_config_dir.clone().join("validator_custody.json");
-        tracing::debug!(validator_spend_key_filepath = %validator_spend_key_filepath.display(), "writing validator custody file");
-        let mut validator_spend_key_file = File::create(validator_spend_key_filepath)?;
-        let validator_wallet = SoftKmsConfig::from(
-            SpendKey::try_from(v.keys.validator_spend_key.clone())
-                .expect("spend key should be valid"),
-        );
-        validator_spend_key_file
-            .write_all(toml::to_string_pretty(&validator_wallet)?.as_bytes())?;
+        // Write the validator's spend key. It controls the validator's
+        // identity and its funds; import it into a wallet with
+        // `pcli init import-spend-key`.
+        let validator_spend_key_filepath = cb_config_dir.clone().join("validator_spend_key.txt");
+        tracing::debug!(validator_spend_key_filepath = %validator_spend_key_filepath.display(), "writing validator spend key file");
+        write_secret_file(
+            &validator_spend_key_filepath,
+            format!("{}\n", v.keys.validator_spend_key).as_bytes(),
+        )?;
 
         Ok(())
     }
@@ -157,125 +144,119 @@ pub fn parse_tm_address(
     }
 }
 
-/// Collection of all keypairs required for a Penumbra validator.
+/// Writes a file that only its owner can read.
+fn write_secret_file(path: &std::path::Path, contents: &[u8]) -> anyhow::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(path)
+        .with_context(|| format!("cannot create {}", path.display()))?;
+    file.write_all(contents)?;
+    Ok(())
+}
+
+/// The JSON type names the consensus engine uses for ML-DSA-65 keys.
+const PRIV_KEY_TYPE: &str = "tendermint/PrivKeyMlDsa65";
+const PUB_KEY_TYPE: &str = "tendermint/PubKeyMlDsa65";
+
+/// An ML-DSA-65 key pair as the consensus engine stores it: the private key
+/// is the 32-byte seed the key pair is generated from.
+pub struct ConsensusKeyPair {
+    pub seed: [u8; 32],
+    pub public_key: tendermint::PublicKey,
+}
+
+impl ConsensusKeyPair {
+    pub fn from_seed(seed: [u8; 32]) -> Self {
+        let vk = SigningKey::from_seed(seed).verification_key();
+        let public_key = tendermint::PublicKey::from_raw_mldsa65(vk.as_bytes())
+            .expect("an ML-DSA-65 verification key is 1952 bytes");
+        Self { seed, public_key }
+    }
+
+    pub fn generate() -> Self {
+        Self::from_seed(OsRng.gen())
+    }
+
+    fn priv_key_json(&self) -> serde_json::Value {
+        use base64::Engine as _;
+        serde_json::json!({
+            "type": PRIV_KEY_TYPE,
+            "value": base64::engine::general_purpose::STANDARD.encode(self.seed),
+        })
+    }
+
+    fn pub_key_json(&self) -> serde_json::Value {
+        use base64::Engine as _;
+        serde_json::json!({
+            "type": PUB_KEY_TYPE,
+            "value": base64::engine::general_purpose::STANDARD.encode(self.public_key.to_bytes()),
+        })
+    }
+}
+
+/// Collection of all keypairs required for a Quartz validator.
 /// Used to generate a stable identity for a [`NetworkValidator`].
-#[derive(Deserialize)]
 pub struct ValidatorKeys {
-    /// Penumbra spending key and viewing key for this node.
-    pub validator_id_sk: SigningKey<SpendAuth>,
-    pub validator_id_vk: VerificationKey<SpendAuth>,
-    pub validator_spend_key: SpendKeyBytes,
-    /// Consensus key for tendermint.
-    pub validator_cons_sk: tendermint::PrivateKey,
-    pub validator_cons_pk: tendermint::PublicKey,
-    /// P2P auth key for tendermint.
-    pub node_key_sk: tendermint::PrivateKey,
-    #[allow(unused_variables, dead_code)]
-    pub node_key_pk: tendermint::PublicKey,
+    /// The validator's wallet. Its funds and its identity key derive from it.
+    pub validator_spend_key: SpendKey,
+    /// Identity key (ML-DSA-65), derived from the spend key.
+    pub validator_id_sk: SigningKey,
+    /// Consensus key, used to sign blocks.
+    pub validator_cons: ConsensusKeyPair,
+    /// P2P key, used to authenticate connections between nodes.
+    pub node_key: ConsensusKeyPair,
 }
 
 impl ValidatorKeys {
     /// Use a hard-coded seed to generate a new set of validator keys.
+    ///
+    /// The wallet and the node key are derived from the seed; the consensus
+    /// key is always fresh.
     pub fn from_seed(seed: [u8; 32]) -> Self {
-        // Create the spend key for this node.
-        let seed = SpendKeyBytes(seed);
-        let spend_key = SpendKey::from(seed.clone());
-
-        // Create signing key and verification key for this node.
-        let validator_id_sk = spend_key.spend_auth_key();
-        let validator_id_vk = VerificationKey::from(validator_id_sk);
-
-        let validator_cons_sk = ed25519_consensus::SigningKey::new(OsRng);
-
-        // generate consensus key for tendermint.
-        let validator_cons_sk = tendermint::PrivateKey::Ed25519(
-            validator_cons_sk
-                .as_bytes()
-                .as_slice()
-                .try_into()
-                .expect("32 bytes"),
-        );
-        let validator_cons_pk = validator_cons_sk.public_key();
-
-        // generate P2P auth key for tendermint.
-        let node_key_sk = ed25519_consensus::SigningKey::from(seed.0);
-        let signing_key_bytes = node_key_sk.as_bytes().as_slice();
-
-        // generate consensus key for tendermint.
-        let node_key_sk =
-            tendermint::PrivateKey::Ed25519(signing_key_bytes.try_into().expect("32 bytes"));
-        let node_key_pk = node_key_sk.public_key();
-
+        let validator_spend_key = SpendKey::new(seed, 0);
+        let validator_id_sk = validator_spend_key.validator_identity_key();
+        let node_seed = quartz_crypto::field::shake::<32>("quartz.pd.node_key", &[&seed]);
         ValidatorKeys {
-            validator_id_sk: validator_id_sk.clone(),
-            validator_id_vk,
-            validator_cons_sk,
-            validator_cons_pk,
-            node_key_sk,
-            node_key_pk,
-            validator_spend_key: seed,
+            validator_spend_key,
+            validator_id_sk,
+            validator_cons: ConsensusKeyPair::generate(),
+            node_key: ConsensusKeyPair::from_seed(node_seed),
         }
     }
 
     pub fn generate() -> Self {
-        // Create the spend key for this node.
-        // TODO: change to use seed phrase
-        let seed = SpendKeyBytes(OsRng.gen());
-        let spend_key = SpendKey::from(seed.clone());
-
-        // Create signing key and verification key for this node.
-        let validator_id_sk = spend_key.spend_auth_key();
-        let validator_id_vk = VerificationKey::from(validator_id_sk);
-
-        let validator_cons_sk = ed25519_consensus::SigningKey::new(OsRng);
-
-        // generate consensus key for tendermint.
-        let validator_cons_sk = tendermint::PrivateKey::Ed25519(
-            validator_cons_sk
-                .as_bytes()
-                .as_slice()
-                .try_into()
-                .expect("32 bytes"),
-        );
-        let validator_cons_pk = validator_cons_sk.public_key();
-
-        // generate P2P auth key for tendermint.
-        let node_key_sk = ed25519_consensus::SigningKey::from(seed.0);
-        let signing_key_bytes = node_key_sk.as_bytes().as_slice();
-
-        // generate consensus key for tendermint.
-        let node_key_sk =
-            tendermint::PrivateKey::Ed25519(signing_key_bytes.try_into().expect("32 bytes"));
-        let node_key_pk = node_key_sk.public_key();
-
-        ValidatorKeys {
-            validator_id_sk: validator_id_sk.clone(),
-            validator_id_vk,
-            validator_cons_sk,
-            validator_cons_pk,
-            node_key_sk,
-            node_key_pk,
-            validator_spend_key: seed,
-        }
+        Self::from_seed(OsRng.gen())
     }
-    /// Format the p2p consensus keypair into a struct suitable for serialization
-    /// directly as `priv_validator_key.json` for Tendermint config.
-    pub fn priv_validator_key(&self) -> anyhow::Result<PrivValidatorKey> {
-        let address: tendermint::account::Id = self.validator_cons_pk.into();
-        let priv_key = tendermint::PrivateKey::Ed25519(
-            self.validator_cons_sk
-                .ed25519_signing_key()
-                .ok_or_else(|| {
-                    anyhow::anyhow!("Failed during loop of signing key for NetworkValidator")
-                })?
-                .clone(),
-        );
-        let priv_validator_key = PrivValidatorKey {
-            address,
-            pub_key: self.validator_cons_pk,
-            priv_key,
-        };
-        Ok(priv_validator_key)
+
+    /// The identity verification key, as carried in validator definitions.
+    pub fn validator_id_vk(&self) -> quartz_crypto::sign::VerificationKey {
+        self.validator_id_sk.verification_key()
+    }
+
+    /// The contents of `priv_validator_key.json`.
+    pub fn priv_validator_key_json(&self) -> serde_json::Value {
+        let address: tendermint::account::Id = self.validator_cons.public_key.into();
+        serde_json::json!({
+            "address": address.to_string(),
+            "pub_key": self.validator_cons.pub_key_json(),
+            "priv_key": self.validator_cons.priv_key_json(),
+        })
+    }
+
+    /// The contents of `node_key.json`.
+    pub fn node_key_json(&self) -> serde_json::Value {
+        serde_json::json!({ "priv_key": self.node_key.priv_key_json() })
+    }
+
+    /// The node ID peers know this node by.
+    pub fn node_id(&self) -> Id {
+        Id::try_from(self.node_key.public_key).expect("ML-DSA-65 keys have a node ID")
     }
 }
 
@@ -283,19 +264,6 @@ impl Default for ValidatorKeys {
     fn default() -> Self {
         Self::generate()
     }
-}
-
-#[derive(Deserialize)]
-pub struct TendermintNodeKey {
-    pub id: String,
-    pub priv_key: TendermintPrivKey,
-}
-
-#[derive(Deserialize)]
-pub struct TendermintPrivKey {
-    #[serde(rename(serialize = "type"))]
-    pub key_type: String,
-    pub value: PrivateKey,
 }
 
 /// Expand tildes in a path.

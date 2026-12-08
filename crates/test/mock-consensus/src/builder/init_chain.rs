@@ -4,7 +4,7 @@ use {
     bytes::Bytes,
     prost::Message,
     sha2::Digest as _,
-    std::{collections::BTreeMap, time},
+    std::time,
     tap::TapFallible,
     tendermint::{
         abci::request::InitChain,
@@ -117,10 +117,10 @@ impl Builder {
         // and it just maintains this value for the life of the chain right now
         let pk = keyring.iter().next().expect("validator key in keyring").0;
         let pub_key =
-            tendermint::PublicKey::from_raw_ed25519(pk.as_bytes()).expect("pub key present");
+            tendermint::PublicKey::from_raw_mldsa65(pk.as_bytes()).expect("pub key present");
         let proposer_address = tendermint::validator::Info {
             address: tendermint::account::Id::new(
-                <sha2::Sha256 as sha2::Digest>::digest(pk).as_slice()[0..20]
+                <sha2::Sha256 as sha2::Digest>::digest(pk.as_bytes()).as_slice()[0..20]
                     .try_into()
                     .expect(""),
             )
@@ -179,7 +179,7 @@ impl Builder {
 
     fn init_chain_request(
         app_state_bytes: Bytes,
-        keyring: &BTreeMap<ed25519_consensus::VerificationKey, ed25519_consensus::SigningKey>,
+        keyring: &crate::Keyring,
         chain_id: tendermint::chain::Id,
         timestamp: Time,
     ) -> Result<ConsensusRequest, anyhow::Error> {
@@ -190,7 +190,7 @@ impl Builder {
             .iter()
             .map(|(pk, _)| pk)
             .map(|pk| {
-                tendermint::PublicKey::from_raw_ed25519(pk.as_bytes()).expect("pub key present")
+                tendermint::PublicKey::from_raw_mldsa65(pk.as_bytes()).expect("pub key present")
             })
             .collect::<Vec<_>>();
 

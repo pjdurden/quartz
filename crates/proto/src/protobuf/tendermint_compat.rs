@@ -239,12 +239,14 @@ impl From<tendermint::validator::Info> for crate::tendermint::types::Validator {
             name: _,
         }: tendermint::validator::Info,
     ) -> Self {
-        use crate::tendermint::crypto::{public_key::Sum::Ed25519, PublicKey};
+        use crate::tendermint::crypto::{public_key::Sum, PublicKey};
+        let sum = match pub_key {
+            tendermint::PublicKey::MlDsa65(_) => Sum::Mldsa65(pub_key.to_bytes()),
+            _ => Sum::Ed25519(pub_key.to_bytes()),
+        };
         Self {
             address: address.to_string().as_bytes().to_vec(),
-            pub_key: Some(PublicKey {
-                sum: Some(Ed25519(pub_key.to_bytes().to_vec())),
-            }),
+            pub_key: Some(PublicKey { sum: Some(sum) }),
             voting_power: power.into(),
             proposer_priority: proposer_priority.into(),
         }

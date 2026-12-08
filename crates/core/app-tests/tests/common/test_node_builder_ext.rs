@@ -1,16 +1,10 @@
 use {
-    decaf377_rdsa::VerificationKey,
     penumbra_sdk_app::genesis::AppState,
-    penumbra_sdk_keys::keys::{SpendKey, SpendKeyBytes},
+    penumbra_sdk_keys::keys::SpendKey,
     penumbra_sdk_mock_consensus::builder::Builder,
-    penumbra_sdk_proto::{
-        core::keys::v1::{GovernanceKey, IdentityKey},
-        penumbra::core::component::stake::v1::Validator as PenumbraValidator,
-    },
+    penumbra_sdk_proto::penumbra::core::component::stake::v1::Validator as PenumbraValidator,
     penumbra_sdk_shielded_pool::genesis::Allocation,
     penumbra_sdk_stake::DelegationToken,
-    rand::Rng,
-    rand_core::OsRng,
     tracing::trace,
 };
 
@@ -34,13 +28,10 @@ impl BuilderExt for Builder {
         };
 
         for (consensus_vk, _) in keyring {
-            // Let the seed for the penumbra validator be derived from the verification key,
-            // that way tests can operate with no rng.
-            let seed = Some(SpendKeyBytes(consensus_vk.to_bytes()));
-
-            // Generate a penumbra validator with this consensus key, and a corresponding
+            // Generate a validator with this consensus key, and a corresponding
             // allocation of delegation tokens.
-            let (validator, allocation) = generate_penumbra_sdk_validator(consensus_vk, seed);
+            let (validator, allocation) =
+                generate_validator(consensus_vk, validator_seed(consensus_vk));
 
             // Add the validator to the staking component's genesis content.
             trace!(?validator, "adding validator to staking genesis content");
@@ -67,25 +58,19 @@ impl BuilderExt for Builder {
     }
 }
 
-/// Generates a [`Validator`][PenumbraValidator] given a consensus verification key.
-fn generate_penumbra_sdk_validator(
-    consensus_key: &ed25519_consensus::VerificationKey,
-    seed: Option<SpendKeyBytes>,
+/// Generates a validator with the given consensus key, and an allocation of
+/// delegation tokens to the validator's own wallet.
+fn generate_validator(
+    consensus_key: &quartz_crypto::sign::VerificationKey,
+    seed: [u8; 32],
 ) -> (PenumbraValidator, Allocation) {
-    let seed = seed.unwrap_or(SpendKeyBytes(OsRng.gen()));
-    let spend_key = SpendKey::from(seed.clone());
-    let validator_id_sk = spend_key.spend_auth_key();
-    let validator_id_vk = VerificationKey::from(validator_id_sk);
+    let spend_key = SpendKey::new(seed, 0);
+    let identity_vk = spend_key.validator_identity_key().verification_key();
+    let ik = penumbra_sdk_stake::IdentityKey::from_verification_key(&identity_vk);
 
     let v = PenumbraValidator {
-        identity_key: Some(IdentityKey {
-            ik: validator_id_vk.to_bytes().to_vec(),
-        }),
-        // NB: for now, we will use the same key for governance. See the documentation of
-        // `GovernanceKey` for more information about cold storage of validator keys.
-        governance_key: Some(GovernanceKey {
-            gk: validator_id_vk.to_bytes().to_vec(),
-        }),
+        identity_key: Some(ik.into()),
+        identity_verification_key: identity_vk.as_bytes().to_vec(),
         consensus_key: consensus_key.as_bytes().to_vec(),
         enabled: true,
         sequence_number: 0,
@@ -93,21 +78,21 @@ fn generate_penumbra_sdk_validator(
         website: String::default(),
         description: String::default(),
         funding_streams: Vec::default(),
+        ..Default::default()
     };
-
-    let (address, _) = spend_key
-        .full_viewing_key()
-        .incoming()
-        .payment_address(0u32.into());
-
-    let ik = penumbra_sdk_stake::IdentityKey(validator_id_vk.into());
-    let delegation_denom = DelegationToken::from(ik).denom();
 
     let allocation = Allocation {
         raw_amount: 1000u128.into(),
-        raw_denom: delegation_denom.to_string(),
-        address,
+        raw_denom: DelegationToken::from(ik).denom().to_string(),
+        address: spend_key.address(),
     };
 
     (v, allocation)
+}
+
+/// The wallet seed of the validator with the given consensus key.
+///
+/// Derived from the consensus key so that tests need no extra bookkeeping.
+pub fn validator_seed(consensus_key: &quartz_crypto::sign::VerificationKey) -> [u8; 32] {
+    quartz_crypto::field::shake::<32>("quartz.test.validator", &[consensus_key.as_bytes()])
 }

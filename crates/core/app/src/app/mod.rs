@@ -160,7 +160,11 @@ impl App {
         // mempool's `max_tx_bytes`. Comet will send us raw proposals that exceed this
         // limit, presuming that a subset of those transactions will be shed.
         // More context in https://github.com/cometbft/cometbft/blob/v0.37.5/spec/abci/abci%2B%2B_app_requirements.md
-        let max_proposal_size_bytes = proposal.max_tx_bytes as u64;
+        // It is also capped at our own limit, which `process_proposal` enforces:
+        // the consensus limit leaves room for validator signatures and may
+        // therefore allow more transaction bytes than we accept.
+        let max_proposal_size_bytes =
+            (proposal.max_tx_bytes as u64).min(MAX_BLOCK_TXS_PAYLOAD_BYTES as u64);
         // Tracking the size of the proposal
         let mut proposal_size_bytes = 0u64;
 

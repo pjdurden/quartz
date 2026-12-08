@@ -19,7 +19,7 @@ mod sign {
     /// [commit signature]: CommitSig
     pub(super) fn commit(
         validator_address: Id,
-        validator_key: &ed25519_consensus::SigningKey,
+        validator_key: &quartz_crypto::sign::SigningKey,
         canonical: &tendermint::vote::CanonicalVote,
     ) -> CommitSig {
         // Create a vote to be signed
@@ -35,7 +35,7 @@ mod sign {
         let signature: tendermint::Signature = validator_key
             .sign(sign_bytes.as_slice())
             .try_into()
-            .unwrap();
+            .expect("an ML-DSA-65 signature has an accepted length");
 
         // encode to stable-json deterministic JSON wire encoding,
         // https://github.com/informalsystems/tendermint-rs/blob/14fd628e82ae51b9f15c135a6db8870219fe3c33/testgen/src/helpers.rs#L43C1-L44C1
@@ -97,7 +97,7 @@ impl<C> TestNode<C> {
             .iter()
             .map(|(vk, sk)| {
                 (
-                    <Sha256 as Digest>::digest(vk).as_slice()[0..20]
+                    <Sha256 as Digest>::digest(vk.as_bytes()).as_slice()[0..20]
                         .try_into()
                         .expect(""),
                     sk,

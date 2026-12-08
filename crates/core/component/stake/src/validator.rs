@@ -284,8 +284,10 @@ impl TryFrom<pb::Validator> for Validator {
         Ok(Validator {
             identity_verification_key,
             identity_key,
-            consensus_key: tendermint::PublicKey::from_raw_ed25519(&v.consensus_key)
-                .ok_or_else(|| anyhow::anyhow!("invalid ed25519 consensus pubkey"))?,
+            // Quartz validators sign with ML-DSA-65; no other key type is accepted.
+            consensus_key: tendermint::PublicKey::from_raw_mldsa65(&v.consensus_key).ok_or_else(
+                || anyhow::anyhow!("consensus key must be a 1952-byte ML-DSA-65 key"),
+            )?,
             name: v.name,
             website: v.website,
             description: v.description,

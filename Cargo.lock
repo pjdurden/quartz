@@ -3626,6 +3626,7 @@ dependencies = [
  "prost",
  "prost-reflect",
  "prost-types",
+ "quartz-crypto",
  "rand 0.8.5",
  "rand_chacha",
  "rand_core 0.6.4",
@@ -3777,6 +3778,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "penumbra-sdk-app-tests"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "cnidarium",
+ "cnidarium-component",
+ "futures",
+ "penumbra-sdk-app",
+ "penumbra-sdk-asset",
+ "penumbra-sdk-compact-block",
+ "penumbra-sdk-fee",
+ "penumbra-sdk-keys",
+ "penumbra-sdk-mock-consensus",
+ "penumbra-sdk-num",
+ "penumbra-sdk-proto",
+ "penumbra-sdk-sct",
+ "penumbra-sdk-shielded-pool",
+ "penumbra-sdk-stake",
+ "penumbra-sdk-tct",
+ "penumbra-sdk-test-subscriber",
+ "penumbra-sdk-transaction",
+ "penumbra-sdk-txhash",
+ "quartz-crypto",
+ "rand_core 0.6.4",
+ "serde_json",
+ "tap",
+ "tendermint",
+ "tokio",
+ "tower 0.4.13",
+ "tracing",
+]
+
+[[package]]
 name = "penumbra-sdk-asset"
 version = "2.1.1"
 dependencies = [
@@ -3902,9 +3937,9 @@ version = "2.1.1"
 dependencies = [
  "anyhow",
  "bytes",
- "ed25519-consensus",
  "hex",
  "prost",
+ "quartz-crypto",
  "rand_core 0.6.4",
  "serde",
  "serde_json",
@@ -5787,8 +5822,6 @@ dependencies = [
 [[package]]
 name = "tendermint"
 version = "0.40.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab2972a56891bc9173eaebdd51290bc848e448aa281881f3a4712bd8fe1899b3"
 dependencies = [
  "bytes",
  "digest 0.10.7",
@@ -5842,8 +5875,6 @@ dependencies = [
 [[package]]
 name = "tendermint-proto"
 version = "0.40.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca44b9eaaa98e8440fbafe5593b8a32a1c395c094ac566b3eb50497f8bd2bee0"
 dependencies = [
  "bytes",
  "flex-error",
@@ -7120,8 +7151,3 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
-
-[[patch.unused]]
-name = "ledger-proto"
-version = "0.1.0"
-source = "git+https://github.com/ledger-community/rust-ledger?rev=510bb3ca30639af4bdb12a918b6bbbdb75fa5f52#510bb3ca30639af4bdb12a918b6bbbdb75fa5f52"

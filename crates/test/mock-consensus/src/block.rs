@@ -214,7 +214,7 @@ where
             .expect("validator key in keyring")
             .0;
         let proposer_address = account::Id::new(
-            <Sha256 as sha2::Digest>::digest(pk).as_slice()[0..20]
+            <Sha256 as sha2::Digest>::digest(pk.as_bytes()).as_slice()[0..20]
                 .try_into()
                 .expect(""),
         );

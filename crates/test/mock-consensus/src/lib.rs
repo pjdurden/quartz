@@ -30,7 +30,7 @@
 //! [tendermint]: https://github.com/tendermint/tendermint
 
 use {
-    ed25519_consensus::{SigningKey, VerificationKey},
+    quartz_crypto::sign::{SigningKey, VerificationKey},
     std::collections::BTreeMap,
     tendermint::{
         block::{Commit, Height},

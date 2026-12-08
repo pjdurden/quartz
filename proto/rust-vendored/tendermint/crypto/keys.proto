@@ -13,5 +13,8 @@ message PublicKey {
   oneof sum {
     bytes ed25519   = 1;
     bytes secp256k1 = 2;
+    // Quartz: ML-DSA-65 (FIPS 204) public key, 1952 bytes. Field 3 is left
+    // unused because other CometBFT lines assign it to other key types.
+    bytes mldsa65 = 4;
   }
 }

@@ -20,15 +20,13 @@ async fn test_persistent_identity_by_ck() -> anyhow::Result<()> {
     let rng = OsRng;
     let persistent_identity = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
 
-    let old_ck_raw = ed25519_consensus::SigningKey::new(rng)
-        .verification_key()
-        .to_bytes();
-    let new_ck_raw = ed25519_consensus::SigningKey::new(rng)
-        .verification_key()
-        .to_bytes();
-
-    let old_ck = PublicKey::from_raw_ed25519(&old_ck_raw).expect("valid vk");
-    let new_ck = PublicKey::from_raw_ed25519(&new_ck_raw).expect("valid vk");
+    let _ = rng;
+    let consensus_key = || {
+        let vk = quartz_crypto::sign::SigningKey::generate(&mut OsRng).verification_key();
+        PublicKey::from_raw_mldsa65(vk.as_bytes()).expect("valid vk")
+    };
+    let old_ck = consensus_key();
+    let new_ck = consensus_key();
     anyhow::ensure!(
         old_ck.to_hex() != new_ck.to_hex(),
         "the keys must encode to different hex strings for the test to be useful"

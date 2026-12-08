@@ -62,6 +62,7 @@ penumbra-sdk-auto-https              = { version = "2.1.1", path = "../../util/a
 penumbra-sdk-compact-block           = { workspace = true, default-features = true }
 penumbra-sdk-fee                     = { workspace = true, default-features = true }
 penumbra-sdk-keys                    = { workspace = true, default-features = true }
+quartz-crypto                    = { workspace = true }
 penumbra-sdk-num                     = { workspace = true, default-features = true }
 penumbra-sdk-proto                   = { workspace = true, default-features = true }
 penumbra-sdk-sct                     = { workspace = true, default-features = true }

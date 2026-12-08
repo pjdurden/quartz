@@ -63,8 +63,9 @@ impl From<tendermint::PublicKey> for crate::penumbra::core::keys::v1::ConsensusK
 impl TryFrom<crate::core::keys::v1::ConsensusKey> for tendermint::PublicKey {
     type Error = anyhow::Error;
     fn try_from(value: crate::core::keys::v1::ConsensusKey) -> Result<Self, Self::Error> {
-        Self::from_raw_ed25519(value.inner.as_slice())
-            .ok_or_else(|| anyhow::anyhow!("invalid ed25519 key"))
+        // Quartz validators sign with ML-DSA-65; no other key type is accepted.
+        Self::from_raw_mldsa65(value.inner.as_slice())
+            .ok_or_else(|| anyhow::anyhow!("consensus key must be a 1952-byte ML-DSA-65 key"))
     }
 }
 

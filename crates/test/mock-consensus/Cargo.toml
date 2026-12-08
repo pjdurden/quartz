@@ -15,7 +15,7 @@ license.workspace = true
 [dependencies]
 anyhow = { workspace = true }
 bytes = { workspace = true }
-ed25519-consensus = { workspace = true }
+quartz-crypto = { workspace = true }
 hex = { workspace = true }
 prost = { workspace = true }
 rand_core = { workspace = true }

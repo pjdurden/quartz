@@ -9,7 +9,7 @@ use {
     crate::{Keyring, OnBlockFn, TestNode, TsCallbackFn},
     anyhow::Result,
     bytes::Bytes,
-    ed25519_consensus::{SigningKey, VerificationKey},
+    quartz_crypto::sign::{SigningKey, VerificationKey},
     std::time::Duration,
     tendermint::{Genesis, Time},
 };
@@ -122,9 +122,9 @@ impl Builder {
 
     /// Generates consensus keys.
     fn generate_key() -> (SigningKey, VerificationKey) {
-        let sk = ed25519_consensus::SigningKey::new(rand_core::OsRng);
+        let sk = SigningKey::generate(&mut rand_core::OsRng);
         let vk = sk.verification_key();
-        tracing::trace!(verification_key = ?vk, "generated consensus key");
+        tracing::trace!("generated consensus key");
 
         (sk, vk)
     }
