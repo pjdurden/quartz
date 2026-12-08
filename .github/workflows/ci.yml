@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests and local network checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev pkg-config libssl-dev
+      # The Rust version is pinned in rust-toolchain.toml; rustup installs it on first use.
+      - uses: Swatinem/rust-cache@v2
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - name: Tests
+        run: cargo test --release --locked --workspace
+      - name: Build the node and wallet
+        run: cargo build --release --locked -p pd -p pcli
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: false
+      - name: Build the consensus engine
+        run: consensus/build.sh consensus/bin/cometbft-quartz
+      - name: Payments on a local network
+        run: deployments/scripts/devnet-smoke-test.sh
+      - name: A new validator joins a local network
+        run: deployments/scripts/devnet-join-test.sh

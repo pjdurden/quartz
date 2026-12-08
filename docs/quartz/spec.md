@@ -322,22 +322,42 @@ keys are removed with governance.
 
 ## 10. Consensus and networking
 
-- CometBFT fork with ML-DSA-65 validator keys and vote signatures.
-- Peer-to-peer handshake: X25519 + ML-KEM-768 hybrid key exchange, authenticated with
-  ML-DSA-65 node keys.
-- A block commit carries one 3.3 kB signature per validator (about 330 kB for 100
-  validators).
+The consensus engine is CometBFT v0.37.18 with the patches in `consensus/patches`
+(details and measured sizes in `consensus/README.md`). It is not wire compatible with
+upstream CometBFT.
 
-Initial limits:
+- Validator consensus keys and node keys are ML-DSA-65 (FIPS 204): 32-byte seed,
+  1952-byte public key, 3309-byte signature. Addresses and node ids are the first 20
+  bytes of SHA-256 of the public key. In protobuf the key is `PublicKey.mldsa65`, field 4.
+- The genesis consensus parameters allow only `mldsa65` validator keys, and the
+  application rejects validator definitions with any other consensus key type.
+- A validator's identity key (which signs its definition) is also ML-DSA-65 and is
+  derived from its wallet's spend key.
+- Peer-to-peer handshake: both sides exchange ephemeral X25519 and ML-KEM-768 keys;
+  the session keys are derived with HKDF-SHA256 from the X25519 shared secret and both
+  ML-KEM shared secrets, bound to all public handshake values. Each side then signs
+  the transcript challenge with its ML-DSA-65 node key. There is no negotiation, so no
+  downgrade to X25519 alone.
+- A block commit carries one signature per validator, at most 3358 bytes each (about
+  336 kB for 100 validators).
+
+Limits:
 
 | Parameter | Value |
 |---|---|
 | Maximum transaction size | 1 MB |
-| Maximum block size | 4 MB |
+| Transaction payload per block | 4 MB |
+| Block size (`block.max_bytes`) | 6 MB, leaving 2 MB for the commit and evidence |
+| Evidence per block (`evidence.max_bytes`) | 1 MB |
 | Transfers per transaction | at most 4 |
 
-At about 175 kB per payment this is roughly 20 payments per block. Throughput is bounded
+At about 178 kB per payment this is roughly 20 payments per block. Throughput is bounded
 by proof size, not by verification time (about 16 ms per proof).
+
+Known limits of the consensus layer: light-client-attack evidence stops fitting in the
+evidence limit at roughly 190 validators; vote gossip is about 30 times larger than with
+Ed25519 and was only run on small local networks; external signers (tmkms, Horcrux) do
+not support these keys.
 
 ## 11. Open questions and deferred work
 
@@ -346,6 +366,10 @@ Open, to resolve before a public testnet:
 1. Review status of Plonky3's hiding FRI (section 6.2).
 2. Confirm the key-anonymity claim for X-Wing ciphertexts (section 7).
 3. Protobuf package names and Rust crate names still say `penumbra`.
+4. Independent review of the transfer circuit and of the consensus patches; neither
+   has had one.
+5. Load testing with a realistic validator count (signature and vote sizes, section 10).
+6. The wallet keeps its spend key unencrypted on disk.
 
 Deferred beyond v1: diversified addresses, hardware-wallet spending, private
 multi-asset, selective disclosure of single transactions, swaps, bridges, proof
