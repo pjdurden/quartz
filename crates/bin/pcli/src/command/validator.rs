@@ -14,7 +14,7 @@ use penumbra_sdk_proto::{view::v1::GasPricesRequest, DomainType};
 use penumbra_sdk_stake::{
     validator,
     validator::{Validator, ValidatorToml},
-    FundingStream, FundingStreams, IdentityKey,
+    FundingStream, FundingStreams, GovernanceKey, IdentityKey,
 };
 
 use crate::App;
@@ -29,68 +29,9 @@ pub enum ValidatorCmd {
         #[clap(long)]
         base64: bool,
     },
-    /// Display the validator's governance subkey derived from this wallet's governance seed.
-    GovernanceKey {
-        /// Use Base64 encoding for the governance key, rather than the default of Bech32.
-        #[clap(long)]
-        base64: bool,
-    },
     /// Manage your validator's definition.
     #[clap(subcommand)]
     Definition(DefinitionCmd),
-    /// Submit and sign votes in your capacity as a validator.
-    #[clap(subcommand)]
-    Vote(VoteCmd),
-}
-
-#[derive(Debug, clap::Subcommand)]
-pub enum VoteCmd {
-    /// Cast a vote on a proposal in your capacity as a validator (see also: `pcli tx vote` for
-    /// delegator voting).
-    Cast {
-        /// Optional. Only spend funds originally received by the given account.
-        #[clap(long, default_value = "0", global = true, display_order = 300)]
-        source: u32,
-        /// The vote to cast.
-        #[clap(subcommand)]
-        vote: super::tx::VoteCmd,
-        /// A comment or justification of the vote. Limited to 1 KB.
-        #[clap(long, default_value = "", global = true, display_order = 400)]
-        reason: String,
-        /// Use an externally-provided signature to authorize the vote.
-        ///
-        /// This is useful for offline signing, e.g. in an airgap setup. The signature for the
-        /// vote may be generated using the `pcli validator vote sign` command.
-        #[clap(long, global = true, display_order = 500)]
-        signature: Option<String>,
-        /// Vote on behalf of a particular validator.
-        ///
-        /// This must be specified when the custody backend does not match the validator identity
-        /// key, i.e. when using a separate governance key on another wallet.
-        #[clap(long, global = true, display_order = 600)]
-        validator: Option<IdentityKey>,
-        /// The selected fee tier to multiply the fee amount by.
-        #[clap(short, long, default_value_t)]
-        fee_tier: FeeTier,
-    },
-    /// Sign a vote on a proposal in your capacity as a validator, for submission elsewhere.
-    Sign {
-        /// The vote to sign.
-        #[clap(subcommand)]
-        vote: super::tx::VoteCmd,
-        /// A comment or justification of the vote. Limited to 1 KB.
-        #[clap(long, default_value = "", global = true, display_order = 400)]
-        reason: String,
-        /// The file to write the signature to [default: stdout].
-        #[clap(long, global = true, display_order = 500)]
-        signature_file: Option<String>,
-        /// Vote on behalf of a particular validator.
-        ///
-        /// This must be specified when the custody backend does not match the validator identity
-        /// key, i.e. when using a separate governance key on another wallet.
-        #[clap(long, global = true, display_order = 600)]
-        validator: Option<IdentityKey>,
-    },
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -150,15 +91,12 @@ impl ValidatorCmd {
     pub fn offline(&self) -> bool {
         match self {
             ValidatorCmd::Identity { .. } => true,
-            ValidatorCmd::GovernanceKey { .. } => true,
             ValidatorCmd::Definition(
                 DefinitionCmd::Template { .. } | DefinitionCmd::Sign { .. },
             ) => true,
             ValidatorCmd::Definition(
                 DefinitionCmd::Upload { .. } | DefinitionCmd::Fetch { .. },
             ) => false,
-            ValidatorCmd::Vote(VoteCmd::Sign { .. }) => true,
-            ValidatorCmd::Vote(VoteCmd::Cast { .. }) => false,
         }
     }
 
@@ -174,16 +112,6 @@ impl ValidatorCmd {
                     println!("{}", Base64Display::new(ik.0.as_ref(), &STANDARD));
                 } else {
                     println!("{ik}");
-                }
-            }
-            ValidatorCmd::GovernanceKey { base64 } => {
-                let gk = app.config.governance_key();
-
-                if *base64 {
-                    use base64::{display::Base64Display, engine::general_purpose::STANDARD};
-                    println!("{}", Base64Display::new(&gk.0.to_bytes(), &STANDARD));
-                } else {
-                    println!("{gk}");
                 }
             }
             ValidatorCmd::Definition(DefinitionCmd::Sign {
@@ -287,135 +215,15 @@ impl ValidatorCmd {
                 // never appear on-chain.
                 println!("Uploaded validator definition");
             }
-            ValidatorCmd::Vote(VoteCmd::Sign {
-                vote,
-                reason,
-                signature_file,
-                validator,
-            }) => {
-                let identity_key = validator
-                    .unwrap_or_else(|| IdentityKey(fvk.spend_verification_key().clone().into()));
-                let governance_key = app.config.governance_key();
-
-                let (proposal, vote): (u64, Vote) = (*vote).into();
-
-                if reason.len() > MAX_VALIDATOR_VOTE_REASON_LENGTH {
-                    anyhow::bail!("validator vote reason is too long, max 1024 bytes");
-                }
-
-                // Construct the vote body
-                let body = ValidatorVoteBody {
-                    proposal,
-                    vote,
-                    identity_key,
-                    governance_key,
-                    reason: ValidatorVoteReason(reason.clone()),
-                };
-
-                let signature = app.sign_validator_vote(body).await?;
-
-                if let Some(signature_file) = signature_file {
-                    File::create(signature_file)
-                        .with_context(|| format!("cannot create file {signature_file:?}"))?
-                        .write_all(URL_SAFE.encode(signature.encode_to_vec()).as_bytes())
-                        .context("could not write file")?;
-                    let output_file_path = std::fs::canonicalize(signature_file)
-                        .with_context(|| format!("invalid path: {signature_file:?}"))?;
-                    println!(
-                        "Signed validator vote {vote} on proposal #{proposal} by {identity_key}\nWrote signature to {output_file_path:?}",
-                    );
-                    println!(
-                        "To cast the vote, use the below command:\n\n  $ pcli validator vote cast {vote} --on {proposal} --reason {reason:?} --signature - < {signature_file:?}",
-                    );
-                } else {
-                    println!(
-                        "Signed validator vote {vote} on proposal #{proposal} by {identity_key}\nTo cast the vote, use the below command:\n\n  $ pcli validator vote cast {vote} --on {proposal} --reason {reason:?} \\\n      --signature {}",
-                        URL_SAFE.encode(signature.encode_to_vec())
-                    );
-                }
-            }
-            ValidatorCmd::Vote(VoteCmd::Cast {
-                source,
-                vote,
-                reason,
-                signature,
-                validator,
-                fee_tier,
-            }) => {
-                let gas_prices = app
-                    .view
-                    .as_mut()
-                    .context("view service must be initialized")?
-                    .gas_prices(GasPricesRequest {})
-                    .await?
-                    .into_inner()
-                    .gas_prices
-                    .expect("gas prices must be available")
-                    .try_into()?;
-
-                let identity_key = validator
-                    .unwrap_or_else(|| IdentityKey(fvk.spend_verification_key().clone().into()));
-                let governance_key = app.config.governance_key();
-
-                let (proposal, vote): (u64, Vote) = (*vote).into();
-
-                if reason.len() > MAX_VALIDATOR_VOTE_REASON_LENGTH {
-                    anyhow::bail!("validator vote reason is too long, max 1024 bytes");
-                }
-
-                // Construct the vote body
-                let body = ValidatorVoteBody {
-                    proposal,
-                    vote,
-                    identity_key,
-                    governance_key,
-                    reason: ValidatorVoteReason(reason.clone()),
-                };
-
-                // If the user specified a signature, use it. Otherwise, generate a new signature
-                // using local custody
-                let auth_sig = if let Some(signature) = signature {
-                    // The user can specify `-` to read the signature from stdin.
-                    let mut signature = signature.clone();
-                    if signature == "-" {
-                        let mut buf = String::new();
-                        std::io::stdin().read_to_string(&mut buf)?;
-                        signature = buf;
-                    }
-                    <Signature<SpendAuth> as penumbra_sdk_proto::DomainType>::decode(
-                        &URL_SAFE
-                            .decode(signature)
-                            .context("unable to decode signature as base64")?[..],
-                    )
-                    .context("unable to parse decoded signature")?
-                } else {
-                    app.sign_validator_vote(body.clone()).await?
-                };
-
-                let vote = ValidatorVote { body, auth_sig };
-
-                // Construct a new transaction and include the validator definition.
-                let plan = Planner::new(OsRng)
-                    .set_gas_prices(gas_prices)
-                    .set_fee_tier((*fee_tier).into())
-                    .validator_vote(vote)
-                    .plan(app.view(), source.into())
-                    .await?;
-
-                app.build_and_submit_transaction(plan).await?;
-
-                println!("Cast validator vote");
-            }
             ValidatorCmd::Definition(DefinitionCmd::Template {
                 file,
                 tendermint_validator_keyfile,
             }) => {
                 let (address, _dtk) = fvk.incoming().payment_address(0u32.into());
                 let identity_key = IdentityKey(fvk.spend_verification_key().clone().into());
-                // By default, the template sets the governance key to the same verification key as
-                // the identity key, but a validator can change this if they want to use different
-                // key material.
-                let governance_key = app.config.governance_key();
+                // Validator definitions still carry a governance key; the template sets it to
+                // the same verification key as the identity key.
+                let governance_key = GovernanceKey(fvk.spend_verification_key().clone());
 
                 // Honor the filepath to `priv_validator_key.json`, if set. Otherwise, generate
                 // a random pubkey and emit a warning about it.
@@ -458,13 +266,10 @@ impl ValidatorCmd {
                     // Default enabled to "false" so operators are required to manually
                     // enable their validators when ready.
                     enabled: false,
-                    funding_streams: FundingStreams::try_from(vec![
-                        FundingStream::ToAddress {
-                            address,
-                            rate_bps: 100,
-                        },
-                        FundingStream::ToCommunityPool { rate_bps: 100 },
-                    ])?,
+                    funding_streams: FundingStreams::try_from(vec![FundingStream::ToAddress {
+                        address,
+                        rate_bps: 100,
+                    }])?,
                     sequence_number: 0,
                 }
                 .into();

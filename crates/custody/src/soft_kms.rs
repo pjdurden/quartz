@@ -3,10 +3,7 @@
 
 use decaf377_rdsa::{Signature, SpendAuth};
 use penumbra_sdk_proto::{
-    core::component::{
-        governance::v1::ValidatorVoteBody as ProtoValidatorVoteBody,
-        stake::v1::Validator as ProtoValidator,
-    },
+    core::component::stake::v1::Validator as ProtoValidator,
     custody::v1::{self as pb, AuthorizeResponse},
     Message as _,
 };
@@ -14,10 +11,7 @@ use penumbra_sdk_transaction::AuthorizationData;
 use rand_core::OsRng;
 use tonic::{async_trait, Request, Response, Status};
 
-use crate::{
-    policy::Policy, AuthorizeRequest, AuthorizeValidatorDefinitionRequest,
-    AuthorizeValidatorVoteRequest,
-};
+use crate::{policy::Policy, AuthorizeRequest, AuthorizeValidatorDefinitionRequest};
 
 mod config;
 
@@ -68,28 +62,6 @@ impl SoftKms {
             .spend_auth_key()
             .sign(OsRng, &validator_definition_bytes))
     }
-
-    /// Attempt to authorize the requested validator vote.
-    #[tracing::instrument(skip(self, request), name = "softhsm_sign_validator_vote")]
-    pub fn sign_validator_vote(
-        &self,
-        request: &AuthorizeValidatorVoteRequest,
-    ) -> anyhow::Result<Signature<SpendAuth>> {
-        tracing::debug!(?request.validator_vote);
-
-        for policy in &self.config.auth_policy {
-            policy.check_validator_vote(request)?;
-        }
-
-        let protobuf_serialized: ProtoValidatorVoteBody = request.validator_vote.clone().into();
-        let validator_vote_bytes = protobuf_serialized.encode_to_vec();
-
-        Ok(self
-            .config
-            .spend_key
-            .spend_auth_key()
-            .sign(OsRng, &validator_vote_bytes))
-    }
 }
 
 #[async_trait]
@@ -136,22 +108,9 @@ impl pb::custody_service_server::CustodyService for SoftKms {
 
     async fn authorize_validator_vote(
         &self,
-        request: Request<pb::AuthorizeValidatorVoteRequest>,
+        _request: Request<pb::AuthorizeValidatorVoteRequest>,
     ) -> Result<Response<pb::AuthorizeValidatorVoteResponse>, Status> {
-        let request = request
-            .into_inner()
-            .try_into()
-            .map_err(|e: anyhow::Error| Status::invalid_argument(e.to_string()))?;
-
-        let validator_vote_auth = self
-            .sign_validator_vote(&request)
-            .map_err(|e| Status::unauthenticated(format!("{e:#}")))?;
-
-        let authorization_response = pb::AuthorizeValidatorVoteResponse {
-            validator_vote_auth: Some(validator_vote_auth.into()),
-        };
-
-        Ok(Response::new(authorization_response))
+        Err(Status::unimplemented("validator votes are not supported"))
     }
 
     async fn export_full_viewing_key(

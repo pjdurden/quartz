@@ -34,8 +34,8 @@ impl pb::custody_service_server::CustodyService for NullKms {
         &self,
         _request: Request<pb::AuthorizeValidatorVoteRequest>,
     ) -> Result<Response<pb::AuthorizeValidatorVoteResponse>, Status> {
-        Err(tonic::Status::failed_precondition(
-            "Got authorization request in view-only mode to null KMS.",
+        Err(tonic::Status::unimplemented(
+            "validator votes are not supported",
         ))
     }
 

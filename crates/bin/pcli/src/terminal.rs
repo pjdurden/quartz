@@ -142,7 +142,6 @@ fn pretty_print_transaction_plan(
             ActionPlan::Delegate(_) => None,
             ActionPlan::Undelegate(_) => None,
             ActionPlan::UndelegateClaim(_) => None,
-            ActionPlan::IbcAction(_) => todo!(),
         }
     }
 

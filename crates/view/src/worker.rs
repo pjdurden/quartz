@@ -114,12 +114,6 @@ impl Worker {
             .new_notes
             .values()
             .map(|record| &record.source)
-            .chain(
-                filtered_block
-                    .new_swaps
-                    .values()
-                    .map(|record| &record.source),
-            )
             .any(|source| matches!(source, CommitmentSource::Transaction { .. }));
 
         // Only make a block request if we detected transactions in the FilteredBlock.
@@ -155,13 +149,6 @@ impl Worker {
             for commitment in tx.state_commitments() {
                 filtered_block
                     .new_notes
-                    .entry(commitment)
-                    .and_modify(|record| {
-                        relevant = true;
-                        record.source = CommitmentSource::Transaction { id: Some(tx_id) };
-                    });
-                filtered_block
-                    .new_swaps
                     .entry(commitment)
                     .and_modify(|record| {
                         relevant = true;
@@ -234,17 +221,6 @@ impl Worker {
             // Lock the SCT only while processing this block.
             let mut sct_guard = self.sct.write().await;
 
-            if let Some(root) = block.epoch_root {
-                // We now know the root for this epoch.
-                self.storage
-                    .update_epoch(block.epoch_index, Some(root), None)
-                    .await?;
-                // And also where the next epoch starts, since this block is the last.
-                self.storage
-                    .update_epoch(block.epoch_index + 1, None, Some(block.height + 1))
-                    .await?;
-            }
-
             if !block.requires_scanning() {
                 // Optimization: if the block is empty, seal the in-memory SCT,
                 // and skip touching the database:
@@ -267,44 +243,15 @@ impl Worker {
                 // Download any transactions we detected.
                 let transactions = self.fetch_transactions(&mut filtered_block).await?;
 
-                // LPNFT asset IDs won't be known to the chain, so we need to pre-populate them in the local
-                // registry based on transaction contents.
-                for transaction in &transactions {
-                    for action in transaction.actions() {
-                        match action {
-                            _ => (),
-                        };
-                    }
-                }
-
                 // Record any new assets we detected.
                 for note_record in filtered_block.new_notes.values() {
-                    // If the asset is already known, skip it, unless there's useful information
-                    // to cross-reference.
-                    if let Some(note_denom) = self
+                    // If the asset is already known, skip it.
+                    if self
                         .storage
                         .asset_by_id(&note_record.note.asset_id())
                         .await?
+                        .is_some()
                     {
-                        // If the asset metata is for an auction, we record the associated note commitment
-                        // in the auction state table to cross reference with SNRs.
-                        if note_denom.is_auction_nft() {
-                            let note_commitment = note_record.note_commitment;
-                            let auction_nft: AuctionNft = note_denom.try_into()?;
-                            self.storage
-                                .update_auction_with_note_commitment(
-                                    auction_nft.id,
-                                    note_commitment,
-                                )
-                                .await?;
-                        } else if let Ok(lp_nft) = LpNft::try_from(note_denom) {
-                            self.storage
-                                .update_position_with_account(
-                                    lp_nft.position_id(),
-                                    note_record.address_index.account,
-                                )
-                                .await?;
-                        }
                         continue;
                     } else {
                         // If the asset is unknown, we may be able to query for its denom metadata and store that.

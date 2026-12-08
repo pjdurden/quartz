@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 
 use anyhow::Context;
-use decaf377::Fq;
 use rand_core::{CryptoRng, RngCore};
 use tracing::instrument;
 
 use penumbra_sdk_keys::keys::AddressIndex;
 use penumbra_sdk_proto::view::v1::NotesRequest;
-use penumbra_sdk_transaction::{TransactionParameters, TransactionPlan};
+use penumbra_sdk_transaction::TransactionPlan;
 pub use penumbra_sdk_view::Planner;
 use penumbra_sdk_view::{SpendableNoteRecord, ViewClient};
 
@@ -19,68 +18,9 @@ where
     V: ViewClient + Send,
     R: RngCore + CryptoRng,
 {
-    let mut plans = Vec::new();
-
-    // First, find any un-claimed swaps and add `SwapClaim` plans for them.
-    plans.extend(claim_unclaimed_swaps(view, &mut rng).await?);
-
-    // Finally, sweep dust notes by spending them to their owner's address.
+    // Sweep dust notes by spending them to their owner's address.
     // This will consolidate small-value notes into larger ones.
-    plans.extend(sweep_notes(view, &mut rng).await?);
-
-    Ok(plans)
-}
-
-#[instrument(skip(view, rng))]
-async fn claim_unclaimed_swaps<V, R>(
-    view: &mut V,
-    mut rng: R,
-) -> anyhow::Result<Vec<TransactionPlan>>
-where
-    V: ViewClient,
-    R: RngCore + CryptoRng,
-{
-    let mut plans = Vec::new();
-    // fetch all transactions
-    // check if they contain Swap actions
-    // if they do, check if the associated notes are unspent
-    // if they are, decrypt the SwapCiphertext in the Swap action and construct a SwapClaim
-
-    let app_params = view.app_params().await?;
-    let epoch_duration = app_params.sct_params.epoch_duration;
-
-    let unclaimed_swaps = view.unclaimed_swaps().await?;
-
-    for swap in unclaimed_swaps {
-        // We found an unclaimed swap, so we can claim it.
-        let swap_plaintext = swap.swap;
-
-        let output_data = swap.output_data;
-
-        let mut plan = TransactionPlan {
-            transaction_parameters: TransactionParameters {
-                chain_id: app_params.clone().chain_id,
-                fee: swap_plaintext.claim_fee.clone(),
-                ..Default::default()
-            },
-            // The transaction doesn't need a memo, because it's to ourselves.
-            memo: None,
-            ..Default::default()
-        };
-
-        let action_plan = SwapClaimPlan {
-            swap_plaintext,
-            position: swap.position,
-            output_data,
-            epoch_duration,
-            proof_blinding_r: Fq::rand(&mut rng),
-            proof_blinding_s: Fq::rand(&mut rng),
-        };
-        plan.actions.push(action_plan.into());
-        plans.push(plan);
-    }
-
-    Ok(plans)
+    sweep_notes(view, &mut rng).await
 }
 
 #[instrument(skip(view, rng))]

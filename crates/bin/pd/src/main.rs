@@ -11,8 +11,7 @@ use anyhow::{anyhow, Context};
 use cnidarium::Storage;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use pd::{
-    cli::{MigrateCommand, NetworkCommand, Opt, RootCommand},
-    migrate::Migration::{IbcClientRecovery, NoOp, ReadyToStart},
+    cli::{NetworkCommand, Opt, RootCommand},
     network::{
         config::{get_network_dir, parse_tm_address, url_has_necessary_parts},
         generate::NetworkConfig,
@@ -29,7 +28,6 @@ use tendermint_config::net::Address as TendermintAddress;
 use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
-use tracing::Instrument as _;
 use tracing_subscriber::{prelude::*, EnvFilter};
 use url::Url;
 
@@ -154,14 +152,8 @@ async fn main() -> anyhow::Result<()> {
                         )),
                     );
 
-            // Create Axum routes for the frontend app.
-            let frontend = pd::zipserve::router("/app/", pd::MINIFRONT_ARCHIVE_BYTES);
-            let node_status = pd::zipserve::router("/", pd::NODE_STATUS_ARCHIVE_BYTES);
-
             // Now we drop down a layer of abstraction, from tonic to axum, and merge handlers.
             let router = grpc_routes
-                .merge(frontend)
-                .merge(node_status)
                 // Set rather permissive CORS headers for pd's gRPC: the service
                 // should be accessible from arbitrary web contexts, such as localhost,
                 // or any FQDN that wants to reference its data.
@@ -199,9 +191,6 @@ async fn main() -> anyhow::Result<()> {
             // Configure a Prometheus recorder and exporter.
             let (recorder, exporter) = PrometheusBuilder::new()
                 .with_http_listener(metrics_bind)
-                // Set explicit buckets so that Prometheus endpoint emits true histograms, rather
-                // than the default distribution type summaries, for time-series data.
-                .set_buckets_for_dex_metrics()?
                 .build()
                 .map_err(|e| {
                     let msg = format!(
@@ -356,7 +345,6 @@ async fn main() -> anyhow::Result<()> {
                     gas_price_simple,
                     preserve_chain_id,
                     external_addresses,
-                    proposal_voting_blocks,
                 },
             network_dir,
         } => {
@@ -415,7 +403,6 @@ async fn main() -> anyhow::Result<()> {
                 active_validator_limit,
                 epoch_duration,
                 unbonding_delay,
-                proposal_voting_blocks,
                 gas_price_simple,
             )?;
             tracing::info!(
@@ -459,7 +446,7 @@ async fn main() -> anyhow::Result<()> {
 
             // Compress to tarball if requested.
             if let Some(archive_filepath) = export_archive {
-                pd::migrate::archive_directory(
+                pd::export::archive_directory(
                     dst_rocksdb_dir.clone(),
                     archive_filepath.clone(),
                     Some("rocksdb".to_owned()),
@@ -468,99 +455,6 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 // Provide friendly "OK" message that's still accurate without archiving.
                 tracing::info!("export complete: {}", export_directory.display());
-            }
-        }
-        RootCommand::Migrate {
-            home,
-            comet_home,
-            force,
-            ready_to_start,
-            migration_type,
-        } => {
-            let (pd_home, comet_home) = match home {
-                Some(h) => (h, comet_home),
-                None => {
-                    // If no pd_home was configured, we're assuming we set up the
-                    // data in the default location, in which case we also know where comet lives.
-                    let base = get_network_dir(None).join("node0");
-                    (base.join("pd"), Some(base.join("cometbft")))
-                }
-            };
-            let pd_migrate_span = tracing::error_span!("pd_migrate");
-            pd_migrate_span
-                .in_scope(|| tracing::info!("migrating pd state in {}", pd_home.display()));
-
-            // Handle migration subcommands
-            match migration_type {
-                Some(MigrateCommand::ReadyToStart) => {
-                    tracing::info!("disabling halt order in local state");
-                    ReadyToStart
-                        .migrate(pd_home, comet_home, None, force)
-                        .instrument(pd_migrate_span)
-                        .await
-                        .context("failed to disable halt bit in local state")?;
-                    exit(0)
-                }
-                Some(MigrateCommand::IbcRecovery {
-                    old_client_id,
-                    new_client_id,
-                    target_app_version,
-                }) => {
-                    tracing::info!(
-                        "performing IBC client recovery: {} -> {} (app_version: {:?})",
-                        old_client_id,
-                        new_client_id,
-                        target_app_version
-                    );
-                    IbcClientRecovery
-                        .migrate_with_params(
-                            pd_home,
-                            comet_home,
-                            None,
-                            force,
-                            vec![
-                                old_client_id,
-                                new_client_id,
-                                target_app_version
-                                    .map(|v| v.to_string())
-                                    .unwrap_or_default(),
-                            ],
-                        )
-                        .instrument(pd_migrate_span)
-                        .await
-                        .context("failed to perform IBC client recovery")?;
-                }
-                Some(MigrateCommand::NoOp { target_app_version }) => {
-                    tracing::info!(target_app_version, "performing no-op migration");
-                    NoOp.migrate_with_params(
-                        pd_home,
-                        comet_home,
-                        None,
-                        force,
-                        vec![target_app_version
-                            .map(|v| v.to_string())
-                            .unwrap_or_default()],
-                    )
-                    .instrument(pd_migrate_span)
-                    .await
-                    .context("failed to perform no-op migration")?;
-                }
-                None => {
-                    if ready_to_start {
-                        // backward compatible interface.
-                        tracing::info!("disabling halt flag in local state");
-                        ReadyToStart
-                            .migrate(pd_home, comet_home, None, force)
-                            .instrument(pd_migrate_span)
-                            .await
-                            .context("failed to disable halt bit in local state")?;
-                        exit(0)
-                    }
-
-                    let genesis_start = pd::migrate::last_block_timestamp(pd_home.clone()).await?;
-                    tracing::info!(?genesis_start, "last block timestamp");
-                    tracing::error!("This is the wrong migration routine for APP_VERSION=12. Read the documentation, and use the IBC client recovery routine");
-                }
             }
         }
     }

@@ -4,7 +4,7 @@ use std::{
     mem,
 };
 
-use anyhow::{Context, Result};
+use anyhow::Context;
 use penumbra_sdk_sct::epoch::Epoch;
 use rand::{CryptoRng, RngCore};
 use rand_core::OsRng;
@@ -12,16 +12,13 @@ use tracing::instrument;
 
 use crate::{SpendableNoteRecord, ViewClient};
 use anyhow::anyhow;
-use penumbra_sdk_asset::{
-    asset::{self, Denom},
-    Value,
-};
-use penumbra_sdk_fee::{Fee, FeeTier, GasPrices};
+use penumbra_sdk_asset::Value;
+use penumbra_sdk_fee::{FeeTier, GasPrices};
 use penumbra_sdk_keys::{keys::AddressIndex, Address};
 use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::view::v1::{NotesForVotingRequest, NotesRequest};
-use penumbra_sdk_shielded_pool::{Ics20Withdrawal, Note, OutputPlan, SpendPlan};
-use penumbra_sdk_stake::{rate::RateData, validator, IdentityKey, UndelegateClaimPlan};
+use penumbra_sdk_proto::view::v1::NotesRequest;
+use penumbra_sdk_shielded_pool::{Note, OutputPlan, SpendPlan};
+use penumbra_sdk_stake::{rate::RateData, validator, UndelegateClaimPlan};
 use penumbra_sdk_tct as tct;
 use penumbra_sdk_transaction::{
     memo::MemoPlaintext,
@@ -153,149 +150,6 @@ impl<R: RngCore + CryptoRng> Planner<R> {
         self
     }
 
-    /// Open a liquidity position in the order book.
-    #[instrument(skip(self))]
-    pub fn position_open(&mut self, position: Position) -> &mut Self {
-        self.action_list.push(PositionOpenPlan {
-            position,
-            metadata: Some(PositionMetadata::default()),
-        });
-        self
-    }
-
-    /// Open a liquidity position in the order book.
-    #[instrument(skip(self))]
-    pub fn position_open_with_metadata(
-        &mut self,
-        position: Position,
-        metadata: PositionMetadata,
-    ) -> &mut Self {
-        self.action_list.push(PositionOpenPlan {
-            position,
-            metadata: Some(metadata),
-        });
-        self
-    }
-
-    /// Close a liquidity position in the order book.
-    #[instrument(skip(self))]
-    pub fn position_close(&mut self, position_id: position::Id) -> &mut Self {
-        self.action_list.push(PositionClose { position_id });
-        self
-    }
-
-    /// Withdraw a liquidity position in the order book.
-    ///
-    /// Note: Currently this only supports an initial withdrawal from Closed, with no rewards.
-    #[instrument(skip(self))]
-    pub fn position_withdraw(
-        &mut self,
-        position_id: position::Id,
-        reserves: Reserves,
-        pair: TradingPair,
-        next_sequence: u64,
-    ) -> &mut Self {
-        self.action_list.push(PositionWithdrawPlan {
-            reserves,
-            position_id,
-            pair,
-            sequence: next_sequence,
-            rewards: Vec::new(),
-        });
-        self
-    }
-
-    /// Schedule a Dutch auction.
-    #[instrument(skip(self))]
-    pub fn dutch_auction_schedule(&mut self, description: DutchAuctionDescription) -> &mut Self {
-        self.action_list
-            .push(ActionDutchAuctionSchedule { description });
-        self
-    }
-
-    /// Ends a Dutch auction.
-    #[instrument(skip(self))]
-    pub fn dutch_auction_end(&mut self, auction_id: AuctionId) -> &mut Self {
-        self.action_list.push(ActionDutchAuctionEnd { auction_id });
-        self
-    }
-
-    /// Withdraws the reserves of the Dutch auction.
-    ///
-    /// Uses the provided auction state to automatically end the auction
-    /// if necessary.
-    #[instrument(skip(self))]
-    pub fn dutch_auction_withdraw(&mut self, auction: &DutchAuction) -> &mut Self {
-        let auction_id = auction.description.id();
-        // Check if the auction needs to be ended
-        if auction.state.sequence == 0 {
-            self.dutch_auction_end(auction_id);
-        }
-
-        let reserves_input = Value {
-            amount: auction.state.input_reserves,
-            asset_id: auction.description.input.asset_id,
-        };
-        let reserves_output = Value {
-            amount: auction.state.output_reserves,
-            asset_id: auction.description.output_id,
-        };
-
-        let plan = ActionDutchAuctionWithdrawPlan {
-            auction_id,
-            seq: 2, // 1 (closed) -> 2 (withdrawn)
-            reserves_input,
-            reserves_output,
-        };
-
-        self.action_list.push(plan);
-        self
-    }
-
-    /// Perform a swap based on input notes in the transaction.
-    #[instrument(skip(self))]
-    pub fn swap(
-        &mut self,
-        input_value: Value,
-        into_asset: asset::Id,
-        swap_claim_fee: Fee,
-        claim_address: Address,
-    ) -> Result<&mut Self> {
-        // Determine the canonical order for the assets being swapped.
-        // This will determine whether the input amount is assigned to delta_1 or delta_2.
-        let trading_pair = TradingPair::new(input_value.asset_id, into_asset);
-
-        // If `trading_pair.asset_1` is the input asset, then `delta_1` is the input amount,
-        // and `delta_2` is 0.
-        //
-        // Otherwise, `delta_1` is 0, and `delta_2` is the input amount.
-        let (delta_1, delta_2) = if trading_pair.asset_1() == input_value.asset_id {
-            (input_value.amount, 0u64.into())
-        } else {
-            (0u64.into(), input_value.amount)
-        };
-
-        // If there is no input, then there is no swap.
-        if delta_1 == Amount::zero() && delta_2 == Amount::zero() {
-            anyhow::bail!("No input value for swap");
-        }
-
-        // Create the `SwapPlaintext` representing the swap to be performed:
-        let swap_plaintext = SwapPlaintext::new(
-            &mut self.rng,
-            trading_pair,
-            delta_1,
-            delta_2,
-            swap_claim_fee,
-            claim_address,
-        );
-
-        let swap = SwapPlan::new(&mut self.rng, swap_plaintext);
-        self.action_list.push(swap);
-
-        Ok(self)
-    }
-
     /// Add a delegation to this transaction.
     #[instrument(skip(self))]
     pub fn delegate(
@@ -333,134 +187,6 @@ impl<R: RngCore + CryptoRng> Planner<R> {
     #[instrument(skip(self))]
     pub fn validator_definition(&mut self, new_validator: validator::Definition) -> &mut Self {
         self.action_list.push(new_validator);
-        self
-    }
-
-    /// Submit a new governance proposal in this transaction.
-    #[instrument(skip(self))]
-    pub fn proposal_submit(&mut self, proposal: Proposal, deposit_amount: Amount) -> &mut Self {
-        self.action_list.push(ProposalSubmit {
-            proposal,
-            deposit_amount,
-        });
-        self
-    }
-
-    /// Withdraw a governance proposal in this transaction.
-    #[instrument(skip(self))]
-    pub fn proposal_withdraw(&mut self, proposal: u64, reason: String) -> &mut Self {
-        self.action_list.push(ProposalWithdraw { proposal, reason });
-        self
-    }
-
-    /// Claim a governance proposal deposit in this transaction.
-    #[instrument(skip(self))]
-    pub fn proposal_deposit_claim(
-        &mut self,
-        proposal: u64,
-        deposit_amount: Amount,
-        outcome: proposal_state::Outcome<()>,
-    ) -> &mut Self {
-        self.action_list.push(ProposalDepositClaim {
-            proposal,
-            deposit_amount,
-            outcome,
-        });
-        self
-    }
-
-    /// Deposit a value into the Community Pool.
-    #[instrument(skip(self))]
-    pub fn community_pool_deposit(&mut self, value: Value) -> &mut Self {
-        self.action_list.push(CommunityPoolDeposit { value });
-        self
-    }
-
-    /// Vote with all possible vote weight on a given proposal.
-    #[instrument(skip_all)]
-    pub async fn delegator_vote<V: ViewClient>(
-        // TODO this sucks, why isn't there a bundle of proposal data to use for voting
-        // how is that not the thing returned by the rpc? why do we have to query a bunch of shit
-        // independently and stitch it together?
-        &mut self,
-        view: &mut V,
-        source: AddressIndex,
-        proposal: u64,
-        vote: Vote,
-        start_block_height: u64,
-        start_position: tct::Position,
-        start_rate_data: BTreeMap<IdentityKey, RateData>,
-    ) -> Result<&mut Self, anyhow::Error> {
-        let voting_notes = view
-            .notes_for_voting(NotesForVotingRequest {
-                votable_at_height: start_block_height,
-                address_index: Some(source.into()),
-            })
-            .await?;
-
-        anyhow::ensure!(
-            !voting_notes.is_empty(),
-            "no notes were found for voting on proposal {}",
-            proposal
-        );
-
-        // 1. Create a DelegatorVotePlan for each votable note.
-        for (record, ik) in &voting_notes {
-            let Some(validator_start_rate_data) = start_rate_data.get(&ik) else {
-                tracing::debug!("missing rate data for votable note delegated to {}", ik);
-                continue;
-            };
-
-            let voting_power_at_vote_start =
-                validator_start_rate_data.unbonded_amount(record.note.amount());
-
-            // 1. Create a DelegatorVotePlan that votes with this note on the proposal.
-            let plan = DelegatorVotePlan::new(
-                &mut self.rng,
-                proposal,
-                start_position,
-                vote,
-                record.note.clone(),
-                record.position,
-                voting_power_at_vote_start,
-            );
-            self.delegator_vote_precise(plan);
-        }
-
-        // 2. Here, we could sweep any spendable notes with delegation tokens to
-        // a new output to try to unlink them from a future vote.  In practice
-        // this is meaningless because we don't have flow encryption, so
-        // delegator votes reveal the precise amount, and this amount will
-        // likely be unique to the delegator and enough to link their votes.
-        // Also, because we're in a single transaction, the pattern of
-        // delegations will also be revealed (vs creating distinct transactions
-        // for each validator).
-        //
-        // So instead, we do nothing.
-
-        Ok(self)
-    }
-
-    #[instrument(skip(self))]
-    pub fn lqt_vote(
-        &mut self,
-        epoch_index: u16,
-        incentivized: Denom,
-        rewards_recipient: Address,
-        notes: &[SpendableNoteRecord],
-    ) -> &mut Self {
-        let start_position = tct::Position::from((epoch_index, 0, 0));
-        for note in notes {
-            self.action_list
-                .push(ActionLiquidityTournamentVotePlan::new(
-                    &mut self.rng,
-                    incentivized.clone(),
-                    rewards_recipient.clone(),
-                    note.note.clone(),
-                    note.position,
-                    start_position,
-                ));
-        }
         self
     }
 

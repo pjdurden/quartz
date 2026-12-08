@@ -1,5 +1,4 @@
 use penumbra_sdk_fee::Gas;
-use penumbra_sdk_keys::symmetric::ENCRYPTED_POSITION_METADATA_SIZE_BYTES;
 use penumbra_sdk_shielded_pool::{Output, Spend};
 use penumbra_sdk_stake::{
     validator::Definition as ValidatorDefinition, Delegate, Undelegate, UndelegateClaim,
@@ -15,10 +14,7 @@ use penumbra_sdk_proto::DomainType;
 
 const NULLIFIER_SIZE: u64 = 2 + 32;
 const NOTEPAYLOAD_SIZE: u64 = 32 + 32 + 176;
-const SWAPPAYLOAD_SIZE: u64 = 32 + 272;
 const ZKPROOF_SIZE: u64 = 192;
-// This is an approximation, the actual size is variable
-const BSOD_SIZE: u64 = 16 + 16 + 0 + 4 + 64 + 4;
 
 /// Allows [`Action`]s and [`Transaction`]s to statically indicate their relative resource consumption.
 /// Since the gas cost needs to be multiplied by a price, the values returned

@@ -13,7 +13,7 @@ dist = true
 
 [features]
 default = ["std", "download-proving-keys"]
-std = ["ibc-types/std"]
+std = []
 integration-testnet = []
 sct-divergence-check = ["penumbra-sdk-view/sct-divergence-check"]
 # Enable to use rayon parallelism for crypto operations
@@ -68,9 +68,6 @@ url = {workspace = true, features = ["serde"]}
 
 [dev-dependencies]
 assert_cmd = {workspace = true}
-base64 = {workspace = true}
-ibc-proto = {workspace = true, default-features = false, features = ["server"]}
-ibc-types = {workspace = true, default-features = true}
 penumbra-sdk-proof-params = {workspace = true, features = [
     "bundled-proving-keys",
     "download-proving-keys",

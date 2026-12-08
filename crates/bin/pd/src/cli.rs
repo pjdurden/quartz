@@ -117,60 +117,6 @@ pub enum RootCommand {
         #[clap(long, display_order = 300)]
         prune: bool,
     },
-
-    /// Run a migration before resuming post-upgrade.
-    Migrate {
-        /// The home directory of the full node.
-        ///
-        /// Migration is performed in-place on the home directory.
-        #[clap(long, env = "PENUMBRA_PD_HOME", display_order = 100)]
-        home: Option<PathBuf>,
-        /// If set, also migrate the CometBFT state located in this home directory.
-        /// If both `--home` and `--comet-home` are unset, will attempt to migrate
-        /// CometBFT state alongside the auto-located `pd` state.
-        // Note: this does _NOT_ use an env var because we are trying to
-        // get explicit consent to muck around in another daemon's state.
-        #[clap(long, display_order = 200)]
-        comet_home: Option<PathBuf>,
-        /// If set, force a migration to occur even if the chain is not halted.
-        /// Will not override a detected mismatch in state versions, or on signs
-        /// of corruption. This is "expert mode" and potentially destructive.
-        #[clap(long, display_order = 1000)]
-        force: bool,
-        /// If set, edit local state to permit the node to start, despite
-        /// a pre-existing halt order, e.g. via governance. This option
-        /// can be useful for relayer operators, to run a temporary archive node
-        /// across upgrade boundaries.
-        #[clap(long, display_order = 1000)]
-        ready_to_start: bool,
-        /// Optional migration subcommand. If not specified, runs the default migration.
-        #[clap(subcommand)]
-        migration_type: Option<MigrateCommand>,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-pub enum MigrateCommand {
-    /// Reset the chain's halt bit to allow it to start.
-    ReadyToStart,
-    /// Perform IBC client recovery, overwriting an old client ID with a new one.
-    IbcRecovery {
-        /// The old IBC client ID to replace.
-        #[clap(long, short = 'o', value_name = "OLD_CLIENT_ID")]
-        old_client_id: String,
-        /// The new IBC client ID to use.
-        #[clap(long, short = 'n', value_name = "NEW_CLIENT_ID")]
-        new_client_id: String,
-        /// Optional app version to set during migration.
-        #[clap(long, value_name = "VERSION")]
-        target_app_version: Option<u64>,
-    },
-    /// Perform a no-op migration that resets the halt bit and produces a new genesis.
-    NoOp {
-        /// Optional app version to set during migration.
-        #[clap(long, value_name = "VERSION")]
-        target_app_version: Option<u64>,
-    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -208,10 +154,6 @@ pub enum NetworkCommand {
         /// Testnet name [default: latest testnet].
         #[clap(long)]
         chain_id: Option<String>,
-        /// The duration, in number of blocks, that a governance proposal
-        /// can be voted on.
-        #[clap(long)]
-        proposal_voting_blocks: Option<u64>,
         /// The fixed gas price for all transactions on the network.
         /// Described as "simple" because the single value will be reused
         /// for all gas price types: block space, compact block space, verification, and execution.

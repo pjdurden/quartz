@@ -7,7 +7,7 @@ use tonic::{async_trait, Request, Response, Status};
 use penumbra_sdk_keys::{keys::AddressIndex, Address, FullViewingKey};
 use penumbra_sdk_proto::{custody::v1 as pb, DomainType};
 
-use crate::{AuthorizeRequest, AuthorizeValidatorDefinitionRequest, AuthorizeValidatorVoteRequest};
+use crate::{AuthorizeRequest, AuthorizeValidatorDefinitionRequest};
 
 pub use self::config::Config;
 use self::sign::no_signature_response;
@@ -18,7 +18,7 @@ mod dkg;
 mod sign;
 
 /// Authorization data returned in response to some signing request, which may be a request to
-/// authorize a transaction, a validator definition, or a validator vote.
+/// authorize a transaction or a validator definition.
 #[derive(Clone, Debug)]
 pub enum SigningResponse {
     /// Authorization data for a transaction.
@@ -46,11 +46,7 @@ where
 ///
 /// All this function does is produce side effects on the terminal, potentially returning
 /// early if the user on the other end did not want to sign the transaction.
-pub async fn follow(
-    config: Option<&Config>,
-    governance_config: Option<&Config>,
-    terminal: &impl Terminal,
-) -> Result<()> {
+pub async fn follow(config: Option<&Config>, terminal: &impl Terminal) -> Result<()> {
     // Round 1
     terminal.explain("Paste the coordinator's first message:")?;
     let round1_message = terminal.next_response::<sign::CoordinatorRound1>().await?;
@@ -302,28 +298,9 @@ impl<T: Terminal + Sync + Send + 'static> pb::custody_service_server::CustodySer
 
     async fn authorize_validator_vote(
         &self,
-        request: Request<pb::AuthorizeValidatorVoteRequest>,
+        _request: Request<pb::AuthorizeValidatorVoteRequest>,
     ) -> Result<Response<pb::AuthorizeValidatorVoteResponse>, Status> {
-        let request: AuthorizeValidatorVoteRequest = request
-            .into_inner()
-            .try_into()
-            .map_err(|e| Status::invalid_argument(format!("{e}")))?;
-        let data = self
-            .authorize(SigningRequest::ValidatorVote(request.validator_vote))
-            .await
-            .map_err(|e| {
-                Status::internal(format!(
-                    "Failed to process validator vote authorization request: {e}"
-                ))
-            })?;
-        let SigningResponse::ValidatorVote(validator_vote_auth) = data else {
-            return Err(Status::internal(
-                "expected validator vote authorization but custody service returned another kind of authorization data".to_string()
-            ));
-        };
-        Ok(Response::new(pb::AuthorizeValidatorVoteResponse {
-            validator_vote_auth: Some(validator_vote_auth.into()),
-        }))
+        Err(Status::unimplemented("validator votes are not supported"))
     }
 
     async fn export_full_viewing_key(
@@ -626,7 +603,7 @@ mod test {
             .into_iter()
             .zip(follower_terminals.into_iter())
         {
-            tokio::spawn(async move { follow(Some(&config), Some(&config), &terminal).await });
+            tokio::spawn(async move { follow(Some(&config), &terminal).await });
         }
         let plan = serde_json::from_str::<TransactionPlan>(TEST_PLAN)?;
         let fvk = coordinator_config.fvk().clone();

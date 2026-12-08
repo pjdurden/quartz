@@ -1,10 +1,10 @@
 use ark_ff::Zero;
 use decaf377::Fr;
-use penumbra_sdk_asset::{balance, Value};
+use penumbra_sdk_asset::balance;
 use penumbra_sdk_shielded_pool::{Note, Output, OutputView, Spend, SpendView};
 use penumbra_sdk_stake::{Delegate, Undelegate, UndelegateClaim};
 
-use crate::{Action, ActionView, TransactionPerspective};
+use crate::{ActionView, TransactionPerspective};
 
 // TODO: how do we have this be implemented in the component crates?
 // currently can't because of txp

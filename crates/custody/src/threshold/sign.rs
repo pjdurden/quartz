@@ -10,10 +10,7 @@ use rand_core::CryptoRngCore;
 
 use decaf377_frost as frost;
 use frost::round1::SigningCommitments;
-use penumbra_sdk_proto::core::component::{
-    governance::v1::ValidatorVoteBody as ProtoValidatorVoteBody,
-    stake::v1::Validator as ProtoValidator,
-};
+use penumbra_sdk_proto::core::component::stake::v1::Validator as ProtoValidator;
 use penumbra_sdk_proto::{penumbra::custody::threshold::v1 as pb, DomainType, Message};
 use penumbra_sdk_transaction::AuthorizationData;
 use penumbra_sdk_txhash::EffectHash;
@@ -68,6 +65,9 @@ impl TryFrom<pb::CoordinatorRound1> for CoordinatorRound1 {
             pb::coordinator_round1::Request::ValidatorDefinition(def) => Ok(Self {
                 request: SigningRequest::ValidatorDefinition(def.try_into()?),
             }),
+            pb::coordinator_round1::Request::ValidatorVote(_) => {
+                anyhow::bail!("validator votes are not supported")
+            }
         }
     }
 }
@@ -312,11 +312,7 @@ impl DomainType for FollowerRound2 {
 /// A plan can require more than one signature, hence the need for this method.
 fn required_signatures(request: &SigningRequest) -> usize {
     match request {
-        SigningRequest::TransactionPlan(plan) => {
-            plan.spend_plans().count()
-                + plan.delegator_vote_plans().count()
-                + plan.lqt_vote_plans().count()
-        }
+        SigningRequest::TransactionPlan(plan) => plan.spend_plans().count(),
         SigningRequest::ValidatorDefinition(_) => 1,
     }
 }
@@ -355,7 +351,6 @@ pub struct CoordinatorState2 {
 enum ToBeSigned {
     EffectHash(EffectHash),
     ValidatorDefinitionBytes(Vec<u8>),
-    ValidatorVoteBytes(Vec<u8>),
 }
 
 impl SigningRequest {
@@ -377,7 +372,6 @@ impl AsRef<[u8]> for ToBeSigned {
         match self {
             ToBeSigned::EffectHash(x) => x.as_ref(),
             ToBeSigned::ValidatorDefinitionBytes(x) => x.as_slice(),
-            ToBeSigned::ValidatorVoteBytes(x) => x.as_slice(),
         }
     }
 }
@@ -471,11 +465,9 @@ pub fn coordinator_round3(
 
     match state.request {
         SigningRequest::TransactionPlan(plan) => {
-            let mut spend_auths = plan
+            let spend_auths = plan
                 .spend_plans()
                 .map(|x| x.randomizer)
-                .chain(plan.delegator_vote_plans().map(|x| x.randomizer))
-                .chain(plan.lqt_vote_plans().map(|x| x.randomizer))
                 .zip(share_maps.iter())
                 .zip(state.signing_packages.iter())
                 .map(|((randomizer, share_map), signing_package)| {
@@ -487,11 +479,6 @@ pub fn coordinator_round3(
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let num_spend_auths = plan.spend_plans().count();
-            let num_delegator_auths = plan.delegator_vote_plans().count();
-
-            let lqt_vote_auths = spend_auths.split_off(num_spend_auths + num_delegator_auths);
-            let delegator_vote_auths = spend_auths.split_off(num_spend_auths);
             Ok(SigningResponse::Transaction(AuthorizationData {
                 effect_hash: {
                     let ToBeSigned::EffectHash(effect_hash) = state.to_be_signed else {
@@ -500,8 +487,8 @@ pub fn coordinator_round3(
                     Some(effect_hash)
                 },
                 spend_auths,
-                delegator_vote_auths,
-                lqt_vote_auths,
+                delegator_vote_auths: Vec::new(),
+                lqt_vote_auths: Vec::new(),
             }))
         }
         SigningRequest::ValidatorDefinition(_) => {
@@ -553,7 +540,6 @@ pub fn follower_round2(
             let shares = plan
                 .spend_plans()
                 .map(|x| x.randomizer)
-                .chain(plan.delegator_vote_plans().map(|x| x.randomizer))
                 .zip(signing_packages)
                 .zip(state.nonces.into_iter())
                 .map(|((randomizer, signing_package), signer_nonces)| {
@@ -567,7 +553,7 @@ pub fn follower_round2(
                 .collect::<Result<_, _>>()?;
             Ok(FollowerRound2::make(config.signing_key(), shares))
         }
-        SigningRequest::ValidatorDefinition(_) | SigningRequest::ValidatorVote(_) => {
+        SigningRequest::ValidatorDefinition(_) => {
             let shares = signing_packages
                 .zip(state.nonces.into_iter())
                 .map(|(signing_package, signer_nonces)| {

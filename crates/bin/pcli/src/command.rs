@@ -15,7 +15,6 @@ mod migrate;
 mod query;
 mod threshold;
 mod tx;
-mod utils;
 mod validator;
 mod view;
 

@@ -2,7 +2,7 @@ use anyhow::Result;
 use penumbra_sdk_custody::threshold::Terminal;
 
 use crate::{
-    config::{CustodyConfig, GovernanceCustodyConfig},
+    config::CustodyConfig,
     terminal::ActualTerminal,
     App,
 };
@@ -30,18 +30,10 @@ impl ThresholdCmd {
             }
             _ => None, // If not threshold, we can't sign using threshold config
         };
-        let governance_config = match &app.config.governance_custody {
-            Some(GovernanceCustodyConfig::Threshold(governance_config)) => {
-                Some(governance_config.clone())
-            }
-            None => config.clone(), // If no governance config, use regular one
-            _ => None,              // If not threshold, we can't sign using governance config
-        };
         match self {
             ThresholdCmd::Sign => {
                 penumbra_sdk_custody::threshold::follow(
                     config.as_ref(),
-                    governance_config.as_ref(),
                     &ActualTerminal::default(),
                 )
                 .await

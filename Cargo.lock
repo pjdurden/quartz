@@ -1424,7 +1424,6 @@ dependencies = [
  "encode_unicode",
  "lazy_static",
  "libc",
- "unicode-width",
  "windows-sys 0.52.0",
 ]
 
@@ -1949,18 +1948,6 @@ dependencies = [
  "proc-macro2 1.0.93",
  "quote",
  "syn 2.0.96",
-]
-
-[[package]]
-name = "dialoguer"
-version = "0.10.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59c6f2989294b9a498d3ad5491a79c6deb604617378e1cdc4bfc1c1361fe2f87"
-dependencies = [
- "console",
- "shell-words",
- "tempfile",
- "zeroize",
 ]
 
 [[package]]
@@ -3954,16 +3941,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e7465ac9959cc2b1404e8e2367b43684a6d13790fe23056cc8c6c5a6b7bcb94"
 
 [[package]]
-name = "matrixmultiply"
-version = "0.3.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7574c1cf36da4798ab73da5b215bbf444f50718207754cb522201d78d1cd0ff2"
-dependencies = [
- "autocfg",
- "rawpointer",
-]
-
-[[package]]
 name = "memchr"
 version = "2.7.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4180,19 +4157,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ndarray"
-version = "0.15.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "adb12d4e967ec485a5f71c6311fe28158e9d6f4bc4a447b474184d0f91a8fa32"
-dependencies = [
- "matrixmultiply",
- "num-complex",
- "num-integer",
- "num-traits",
- "rawpointer",
-]
-
-[[package]]
 name = "nibble_vec"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4234,15 +4198,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a5e44f723f1133c9deac646763579fdb3ac745e418f2a7af9cd0c431da1f20b9"
 dependencies = [
  "num-integer",
- "num-traits",
-]
-
-[[package]]
-name = "num-complex"
-version = "0.4.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
-dependencies = [
  "num-traits",
 ]
 
@@ -4587,20 +4542,15 @@ dependencies = [
  "csv",
  "decaf377",
  "decaf377-rdsa",
- "dialoguer",
  "directories",
  "ed25519-consensus",
  "futures",
  "hex",
  "http-body 1.0.1",
  "humantime",
- "ibc-proto",
- "ibc-types",
  "indicatif",
  "jmt",
- "ndarray",
  "once_cell",
- "pbjson-types",
  "penumbra-sdk-app",
  "penumbra-sdk-asset",
  "penumbra-sdk-compact-block",
@@ -4621,7 +4571,6 @@ dependencies = [
  "pin-project",
  "predicates 2.1.5",
  "rand",
- "rand_chacha",
  "rand_core",
  "regex",
  "rpassword",
@@ -4654,7 +4603,6 @@ dependencies = [
  "assert_cmd",
  "async-stream",
  "async-trait",
- "base64 0.21.7",
  "bytes",
  "camino",
  "clap",
@@ -4664,8 +4612,6 @@ dependencies = [
  "hex",
  "http 1.2.0",
  "http-body 1.0.1",
- "ibc-proto",
- "ibc-types",
  "metrics",
  "parking_lot",
  "penumbra-sdk-app",
@@ -5783,11 +5729,9 @@ dependencies = [
  "futures",
  "genawaiter",
  "hex",
- "ibc-types",
  "metrics",
  "once_cell",
  "parking_lot",
- "pbjson-types",
  "penumbra-sdk-app",
  "penumbra-sdk-asset",
  "penumbra-sdk-compact-block",
@@ -5827,7 +5771,6 @@ dependencies = [
  "ark-std",
  "bincode",
  "bytes",
- "decaf377",
  "hex",
  "once_cell",
  "penumbra-sdk-app",
@@ -5869,19 +5812,6 @@ checksum = "b4c5cc86750666a3ed20bdaf5ca2a0344f9c67674cae0515bec2da16fbaa47db"
 dependencies = [
  "fixedbitset",
  "indexmap 2.7.1",
-]
-
-[[package]]
-name = "picturesque"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "clap",
- "penumbra-sdk-keys",
- "tokio",
- "toml 0.7.8",
- "tracing",
- "tracing-subscriber 0.3.18",
 ]
 
 [[package]]
@@ -6497,12 +6427,6 @@ checksum = "e29830cbb1290e404f24c73af91c5d8d631ce7e128691e9477556b540cd01ecd"
 dependencies = [
  "bitflags 2.6.0",
 ]
-
-[[package]]
-name = "rawpointer"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60a357793950651c4ed0f3f52338f53b2f809f32d83a07f72909fa13e4c6c1e3"
 
 [[package]]
 name = "rayon"
@@ -7374,12 +7298,6 @@ checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
 ]
-
-[[package]]
-name = "shell-words"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24188a676b6ae68c3b2cb3a01be17fbf7240ce009799bb56d5b1409051e78fde"
 
 [[package]]
 name = "shlex"

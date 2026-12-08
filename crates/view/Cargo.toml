@@ -30,7 +30,6 @@ ed25519-consensus = {workspace = true}
 futures = {workspace = true}
 genawaiter = "0.99"
 hex = {workspace = true}
-ibc-types = {workspace = true, default-features = false}
 metrics = {workspace = true}
 once_cell = {workspace = true}
 parking_lot = {workspace = true}
@@ -63,4 +62,3 @@ tonic = {workspace = true, features = ["tls", "tls-webpki-roots"]}
 tracing = {workspace = true}
 tracing-subscriber = {workspace = true}
 url = {workspace = true}
-pbjson-types = { workspace = true }

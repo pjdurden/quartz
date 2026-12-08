@@ -5,21 +5,14 @@ use std::collections::HashSet;
 use penumbra_sdk_keys::Address;
 use penumbra_sdk_proto::{
     core::{
-        component::{
-            governance::v1::ValidatorVoteBody as ProtoValidatorVoteBody,
-            stake::v1::Validator as ProtoValidator,
-        },
+        component::stake::v1::Validator as ProtoValidator,
         transaction::v1::TransactionPlan as ProtoTransactionPlan,
     },
     Message as _,
 };
-use penumbra_sdk_transaction::plan::ActionPlan;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    AuthorizeRequest, AuthorizeValidatorDefinitionRequest, AuthorizeValidatorVoteRequest,
-    PreAuthorization,
-};
+use crate::{AuthorizeRequest, AuthorizeValidatorDefinitionRequest, PreAuthorization};
 
 /// A trait for checking whether a transaction plan is allowed by a policy.
 pub trait Policy {
@@ -31,9 +24,6 @@ pub trait Policy {
         &self,
         _request: &AuthorizeValidatorDefinitionRequest,
     ) -> anyhow::Result<()>;
-
-    /// Checks whether the proposed validator vote is allowed by this policy.
-    fn check_validator_vote(&self, _request: &AuthorizeValidatorVoteRequest) -> anyhow::Result<()>;
 }
 
 /// A set of basic spend authorization policies.
@@ -42,8 +32,8 @@ pub trait Policy {
 /// file.  More complex policy logic than should be implemented by a custom implementation of
 /// the [`Policy`] trait.
 ///
-/// These policies do not permit validator votes or validator definition updates, so a custom policy
-/// must be used to approve these actions.
+/// These policies do not permit validator definition updates, so a custom policy must be used to
+/// approve them.
 #[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
 #[serde(tag = "type")]
 pub enum AuthPolicy {
@@ -53,12 +43,6 @@ pub enum AuthPolicy {
         #[serde(with = "address_as_string")]
         allowed_destination_addresses: Vec<Address>,
     },
-    /// Intended for relayers, only allows `Spend`, `Output`, and `IbcAction`
-    /// actions in transactions.
-    ///
-    /// This policy should be combined with an `AllowList` to prevent sending
-    /// funds outside of the relayer account.
-    OnlyIbcRelay,
     /// Require specific pre-authorizations for submitted [`TransactionPlan`](penumbra_sdk_transaction::TransactionPlan)s.
     PreAuthorization(PreAuthorizationPolicy),
 }
@@ -212,24 +196,6 @@ impl Policy for AuthPolicy {
                         anyhow::bail!("output {:?} has dest_address not in allow list", output);
                     }
                 }
-                for swap in plan.swap_plans() {
-                    if !allowed_destination_addresses.contains(&swap.swap_plaintext.claim_address) {
-                        anyhow::bail!("swap {:?} has claim_address not in allow list", swap);
-                    }
-                }
-                Ok(())
-            }
-            AuthPolicy::OnlyIbcRelay => {
-                for action in &plan.actions {
-                    match action {
-                        ActionPlan::Spend { .. }
-                        | ActionPlan::Output { .. }
-                        | ActionPlan::IbcAction { .. } => {}
-                        _ => {
-                            anyhow::bail!("action {:?} not allowed by OnlyRelay policy", action);
-                        }
-                    }
-                }
                 Ok(())
             }
             AuthPolicy::PreAuthorization(policy) => policy.check_transaction(request),
@@ -241,10 +207,6 @@ impl Policy for AuthPolicy {
         _request: &AuthorizeValidatorDefinitionRequest,
     ) -> anyhow::Result<()> {
         anyhow::bail!("validator definitions are not allowed by this policy")
-    }
-
-    fn check_validator_vote(&self, _request: &AuthorizeValidatorVoteRequest) -> anyhow::Result<()> {
-        anyhow::bail!("validator votes are not allowed by this policy")
     }
 }
 
@@ -263,13 +225,6 @@ impl Policy for PreAuthorizationPolicy {
         self.check_pre_authorizations(
             &request.pre_authorizations,
             ProtoValidator::from(request.validator_definition.clone()).encode_to_vec(),
-        )
-    }
-
-    fn check_validator_vote(&self, request: &AuthorizeValidatorVoteRequest) -> anyhow::Result<()> {
-        self.check_pre_authorizations(
-            &request.pre_authorizations,
-            ProtoValidatorVoteBody::from(request.validator_vote.clone()).encode_to_vec(),
         )
     }
 }

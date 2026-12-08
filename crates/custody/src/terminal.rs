@@ -17,7 +17,7 @@ pub enum SigningRequest {
 #[async_trait]
 pub trait Terminal: Sync {
     /// Have a user confirm that they want to sign this transaction or other data (e.g. validator
-    /// definition, validator vote)
+    /// definition)
     ///
     /// In an actual terminal, this should display the data to be signed in a human readable
     /// form, and then get feedback from the user.

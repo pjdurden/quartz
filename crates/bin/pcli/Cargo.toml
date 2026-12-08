@@ -17,7 +17,7 @@ default = ["std", "parallel", "download-proving-keys"]
 integration-testnet = []
 download-proving-keys = ["penumbra-sdk-proof-params/download-proving-keys"]
 sct-divergence-check = ["penumbra-sdk-view/sct-divergence-check"]
-std = ["ark-ff/std", "ibc-types/std"]
+std = ["ark-ff/std"]
 parallel = [
     "penumbra-sdk-proof-params/parallel",
     "decaf377/parallel",
@@ -30,7 +30,6 @@ ledger = ["penumbra-sdk-custody-ledger-usb"]
 
 [dependencies]
 anyhow = {workspace = true}
-pbjson-types = { workspace = true }
 ark-ff = {workspace = true, default-features = false}
 async-stream = {workspace = true}
 base64 = {workspace = true}
@@ -46,7 +45,6 @@ comfy-table = "5"
 csv = "1"
 decaf377 = {workspace = true, default-features = true}
 decaf377-rdsa = {workspace = true}
-dialoguer = "0.10.4"
 time = "0.3"
 directories = {workspace = true}
 ed25519-consensus = {workspace = true}
@@ -54,11 +52,8 @@ futures = {workspace = true}
 hex = {workspace = true}
 http-body = {workspace = true}
 humantime = {workspace = true}
-ibc-proto = {workspace = true, default-features = true}
-ibc-types = {workspace = true, features = ["std", "with_serde"], default-features = true}
 indicatif = {workspace = true}
 jmt = {workspace = true}
-ndarray = "0.15.6"
 once_cell = {workspace = true}
 penumbra-sdk-app = {workspace = true, default-features = false}
 penumbra-sdk-asset = {workspace = true, default-features = false}
@@ -79,7 +74,6 @@ penumbra-sdk-view = {workspace = true}
 penumbra-sdk-wallet = {workspace = true}
 pin-project = {workspace = true}
 rand = {workspace = true}
-rand_chacha = {workspace = true}
 rand_core = {workspace = true, features = ["getrandom"]}
 regex = {workspace = true}
 rpassword = {workspace = true}

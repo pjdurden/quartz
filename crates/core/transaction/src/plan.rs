@@ -272,7 +272,7 @@ impl TryFrom<pb::TransactionPlan> for TransactionPlan {
 
 #[cfg(test)]
 mod tests {
-    use penumbra_sdk_asset::{asset, Value, STAKING_TOKEN_ASSET_ID};
+    use penumbra_sdk_asset::{Value, STAKING_TOKEN_ASSET_ID};
     use penumbra_sdk_fee::Fee;
     use penumbra_sdk_keys::{
         keys::{Bip44Path, SeedPhrase, SpendKey},

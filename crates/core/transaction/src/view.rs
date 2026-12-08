@@ -1,6 +1,6 @@
 use anyhow::Context;
 use decaf377_rdsa::{Binding, Signature};
-use penumbra_sdk_asset::{Balance, Value};
+use penumbra_sdk_asset::Balance;
 use penumbra_sdk_keys::AddressView;
 use penumbra_sdk_proto::{core::transaction::v1 as pbt, DomainType};
 use penumbra_sdk_shielded_pool::{OutputView, SpendView};
@@ -358,28 +358,22 @@ impl TryFrom<pbt::MemoPlaintextView> for MemoPlaintextView {
 mod test {
     use super::*;
 
-    use decaf377::Fr;
     use decaf377::{Element, Fq};
     use decaf377_rdsa::{Domain, VerificationKey};
     use penumbra_sdk_asset::{
-        asset::{self, Cache, Id},
+        asset::{Cache, Id},
         balance::Commitment,
-        STAKING_TOKEN_ASSET_ID,
+        Value, STAKING_TOKEN_ASSET_ID,
     };
     use penumbra_sdk_fee::Fee;
-    use penumbra_sdk_keys::keys::Bip44Path;
-    use penumbra_sdk_keys::keys::{SeedPhrase, SpendKey};
     use penumbra_sdk_keys::{
         symmetric::{OvkWrappedKey, WrappedMemoKey},
-        test_keys, Address, FullViewingKey, PayloadKey,
+        test_keys, FullViewingKey, PayloadKey,
     };
-    use penumbra_sdk_num::Amount;
     use penumbra_sdk_proof_params::GROTH16_PROOF_LENGTH_BYTES;
     use penumbra_sdk_sct::Nullifier;
-    use penumbra_sdk_shielded_pool::Rseed;
     use penumbra_sdk_shielded_pool::{output, spend, Note, NoteView, OutputPlan, SpendPlan};
     use penumbra_sdk_tct::structure::Hash;
-    use penumbra_sdk_tct::StateCommitment;
     use rand_core::OsRng;
     use std::ops::Deref;
 
@@ -459,23 +453,6 @@ mod test {
                 wrapped_memo_key: WrappedMemoKey([0u8; 48]),
             },
             proof: dummy_proof_output(),
-        }
-    }
-
-    #[cfg(test)]
-    fn dummy_note_view(
-        address: Address,
-        value: Value,
-        cache: &Cache,
-        fvk: &FullViewingKey,
-    ) -> NoteView {
-        let note = Note::from_parts(address, value, Rseed::generate(&mut OsRng))
-            .expect("generate dummy note");
-
-        NoteView {
-            value: note.value().view_with_cache(cache),
-            rseed: note.rseed(),
-            address: fvk.view_address(note.address()),
         }
     }
 

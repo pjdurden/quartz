@@ -7,7 +7,7 @@ use penumbra_sdk_app::{
     app::{MAX_BLOCK_TXS_PAYLOAD_BYTES, MAX_EVIDENCE_SIZE_BYTES},
     params::AppParameters,
 };
-use penumbra_sdk_asset::{asset, STAKING_TOKEN_ASSET_ID};
+use penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID;
 use penumbra_sdk_fee::genesis::Content as FeeContent;
 use penumbra_sdk_keys::{keys::SpendKey, Address};
 use penumbra_sdk_sct::genesis::Content as SctContent;
@@ -73,7 +73,6 @@ impl NetworkConfig {
         active_validator_limit: Option<u64>,
         epoch_duration: Option<u64>,
         unbonding_delay: Option<u64>,
-        proposal_voting_blocks: Option<u64>,
         gas_price_simple: Option<u64>,
     ) -> anyhow::Result<NetworkConfig> {
         let external_addresses = external_addresses.unwrap_or_default();
@@ -108,7 +107,6 @@ impl NetworkConfig {
             active_validator_limit,
             epoch_duration,
             unbonding_delay,
-            proposal_voting_blocks,
             gas_price_simple,
         )?;
         let genesis = Self::make_genesis(app_state)?;
@@ -197,17 +195,8 @@ impl NetworkConfig {
         active_validator_limit: Option<u64>,
         epoch_duration: Option<u64>,
         unbonding_delay: Option<u64>,
-        proposal_voting_blocks: Option<u64>,
         gas_price_simple: Option<u64>,
     ) -> anyhow::Result<penumbra_sdk_app::genesis::Content> {
-        let default_gov_params = penumbra_sdk_governance::params::GovernanceParameters::default();
-
-        let gov_params = penumbra_sdk_governance::params::GovernanceParameters {
-            proposal_voting_blocks: proposal_voting_blocks
-                .unwrap_or(default_gov_params.proposal_voting_blocks),
-            ..default_gov_params
-        };
-
         // Look up default app params, so we can fill in defaults.
         let default_app_params = AppParameters::default();
 
@@ -234,26 +223,9 @@ impl NetworkConfig {
                         execution_price: gas_price_simple,
                         asset_id: *STAKING_TOKEN_ASSET_ID,
                     },
-                    fixed_alt_gas_prices: vec![
-                        penumbra_sdk_fee::GasPrices {
-                            block_space_price: 10 * gas_price_simple,
-                            compact_block_space_price: 10 * gas_price_simple,
-                            verification_price: 10 * gas_price_simple,
-                            execution_price: 10 * gas_price_simple,
-                            asset_id: asset::REGISTRY.parse_unit("gm").id(),
-                        },
-                        penumbra_sdk_fee::GasPrices {
-                            block_space_price: 10 * gas_price_simple,
-                            compact_block_space_price: 10 * gas_price_simple,
-                            verification_price: 10 * gas_price_simple,
-                            execution_price: 10 * gas_price_simple,
-                            asset_id: asset::REGISTRY.parse_unit("gn").id(),
-                        },
-                    ],
+                    // The native token is the only fee token.
+                    fixed_alt_gas_prices: Vec::new(),
                 },
-            },
-            governance_content: GovernanceContent {
-                governance_params: gov_params,
             },
             shielded_pool_content: ShieldedPoolContent {
                 shielded_pool_params: ShieldedPoolParameters::default(),
@@ -328,19 +300,6 @@ impl NetworkConfig {
         Ok(genesis)
     }
 
-    pub(crate) fn make_checkpoint(
-        genesis: Genesis<penumbra_sdk_app::genesis::AppState>,
-        checkpoint: Option<Vec<u8>>,
-    ) -> Genesis<penumbra_sdk_app::genesis::AppState> {
-        match checkpoint {
-            Some(checkpoint) => Genesis {
-                app_state: penumbra_sdk_app::genesis::AppState::Checkpoint(checkpoint),
-                ..genesis
-            },
-            None => genesis,
-        }
-    }
-
     /// Generate and write to disk the Tendermint configs for each validator at genesis.
     pub fn write_configs(&self) -> anyhow::Result<()> {
         // Loop over each validator and write its config separately.
@@ -396,7 +355,6 @@ pub fn network_generate(
     validators_input_file: Option<PathBuf>,
     allocations_input_file: Option<PathBuf>,
     allocation_address: Option<Address>,
-    proposal_voting_blocks: Option<u64>,
     gas_price_simple: Option<u64>,
 ) -> anyhow::Result<()> {
     tracing::info!(?chain_id, "Generating network config");
@@ -412,7 +370,6 @@ pub fn network_generate(
         active_validator_limit,
         epoch_duration,
         unbonding_delay,
-        proposal_voting_blocks,
         gas_price_simple,
     )?;
     tracing::info!(
@@ -767,7 +724,6 @@ mod tests {
             None,
             None,
             None,
-            None,
         )?;
         assert_eq!(testnet_config.name, "test-chain-1234");
         assert_eq!(testnet_config.genesis.validators.len(), 0);
@@ -794,7 +750,6 @@ mod tests {
             None,
             None,
             Some(ci_validators_filepath),
-            None,
             None,
             None,
             None,

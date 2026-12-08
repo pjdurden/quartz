@@ -37,9 +37,8 @@ use url::Url;
 
 mod proxy;
 pub use proxy::{
-    AppQueryProxy, ChainQueryProxy, CompactBlockQueryProxy, DexQueryProxy, DexSimulationProxy,
-    GovernanceQueryProxy, SctQueryProxy, ShieldedPoolQueryProxy, StakeQueryProxy,
-    TendermintProxyProxy,
+    AppQueryProxy, ChainQueryProxy, CompactBlockQueryProxy, SctQueryProxy, ShieldedPoolQueryProxy,
+    StakeQueryProxy, TendermintProxyProxy,
 };
 
 use crate::proxy::FeeQueryProxy;
@@ -284,7 +283,6 @@ impl Opt {
                                     .0,
                             ],
                         },
-                        AuthPolicy::OnlyIbcRelay,
                         AuthPolicy::PreAuthorization(PreAuthorizationPolicy::Ed25519 {
                             required_signatures: 1,
                             allowed_signers: vec![pvk],
@@ -329,9 +327,6 @@ impl Opt {
                 let proxy_channel = ViewServer::get_pd_channel(config.grpc_url.clone()).await?;
 
                 let app_query_proxy = AppQueryProxy(proxy_channel.clone());
-                let governance_query_proxy = GovernanceQueryProxy(proxy_channel.clone());
-                let dex_query_proxy = DexQueryProxy(proxy_channel.clone());
-                let dex_simulation_proxy = DexSimulationProxy(proxy_channel.clone());
                 let sct_query_proxy = SctQueryProxy(proxy_channel.clone());
                 let fee_query_proxy = FeeQueryProxy(proxy_channel.clone());
                 let shielded_pool_query_proxy = ShieldedPoolQueryProxy(proxy_channel.clone());
@@ -351,9 +346,6 @@ impl Opt {
                     .add_service(tonic_web::enable(view_service))
                     .add_optional_service(custody_service.map(tonic_web::enable))
                     .add_service(tonic_web::enable(app_query_proxy))
-                    .add_service(tonic_web::enable(governance_query_proxy))
-                    .add_service(tonic_web::enable(dex_query_proxy))
-                    .add_service(tonic_web::enable(dex_simulation_proxy))
                     .add_service(tonic_web::enable(sct_query_proxy))
                     .add_service(tonic_web::enable(fee_query_proxy))
                     .add_service(tonic_web::enable(shielded_pool_query_proxy))
@@ -361,8 +353,6 @@ impl Opt {
                     .add_service(tonic_web::enable(stake_query_proxy))
                     .add_service(tonic_web::enable(compact_block_query_proxy))
                     .add_service(tonic_web::enable(tendermint_proxy_proxy))
-                    // TODO: should we add the IBC services here as well? they will appear
-                    // in reflection but not be available.
                     .add_service(tonic_web::enable(
                         tonic_reflection::server::Builder::configure()
                             .register_encoded_file_descriptor_set(

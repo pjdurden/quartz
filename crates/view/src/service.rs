@@ -7,8 +7,7 @@ use std::{
 use anyhow::{anyhow, Context};
 use async_stream::try_stream;
 use camino::Utf8Path;
-use decaf377::Fq;
-use futures::stream::{self, StreamExt, TryStreamExt};
+use futures::stream::{StreamExt, TryStreamExt};
 use rand::Rng;
 use rand_core::OsRng;
 use tap::{Tap, TapFallible};
@@ -21,7 +20,6 @@ use tracing::{instrument, Instrument};
 use url::Url;
 
 use penumbra_sdk_asset::{asset, asset::Metadata, Value};
-use penumbra_sdk_fee::Fee;
 use penumbra_sdk_keys::{
     keys::WalletId,
     keys::{AddressIndex, FullViewingKey},
@@ -40,18 +38,18 @@ use penumbra_sdk_proto::{
         view_service_server::{ViewService, ViewServiceServer},
         AppParametersResponse, AssetMetadataByIdRequest, AssetMetadataByIdResponse,
         BroadcastTransactionResponse, FmdParametersResponse, GasPricesResponse,
-        NoteByCommitmentResponse, StatusResponse, SwapByCommitmentResponse,
+        NoteByCommitmentResponse, StatusResponse,
         TransactionPlannerResponse, WalletIdRequest, WalletIdResponse, WitnessResponse,
     },
     DomainType,
 };
-use penumbra_sdk_stake::{rate::RateData, IdentityKey};
+use penumbra_sdk_stake::rate::RateData;
 use penumbra_sdk_tct::{Proof, StateCommitment};
 use penumbra_sdk_transaction::{
     AuthorizationData, Transaction, TransactionPerspective, TransactionPlan, WitnessData,
 };
 
-use crate::{worker::Worker, Planner, SpendableNoteRecord, Storage};
+use crate::{worker::Worker, Planner, Storage};
 
 /// A [`futures::Stream`] of broadcast transaction responses.
 ///
@@ -233,19 +231,7 @@ impl ViewServer {
 
                 // 2. Optionally wait for the transaction to be detected by the view service.
                 let nullifier = if await_detection {
-                    // This needs to be only *spend* nullifiers because the nullifier detection
-                    // is broken for swaps, https://github.com/penumbra-zone/penumbra/issues/1749
-                    //
-                    // in the meantime, inline the definition from `Transaction`
-                    transaction
-                        .actions()
-                        .filter_map(|action| match action {
-                            penumbra_sdk_transaction::Action::Spend(spend) => Some(spend.body.nullifier),
-                            /*
-                             */
-                            _ => None,
-                        })
-                        .next()
+                    transaction.spent_nullifiers().next()
                 } else {
                     None
                 };
@@ -423,72 +409,9 @@ impl ViewService for ViewServer {
     #[instrument(skip_all, level = "trace")]
     async fn auctions(
         &self,
-        request: tonic::Request<pb::AuctionsRequest>,
+        _request: tonic::Request<pb::AuctionsRequest>,
     ) -> Result<tonic::Response<Self::AuctionsStream>, tonic::Status> {
-        use penumbra_sdk_proto::core::component::auction::v1 as pb_auction;
-        use penumbra_sdk_proto::core::component::auction::v1::query_service_client::QueryServiceClient as AuctionQueryServiceClient;
-
-        let parameters = request.into_inner();
-        let query_latest_state = parameters.query_latest_state;
-        let include_inactive = parameters.include_inactive;
-
-        let account_filter = parameters
-            .account_filter
-            .to_owned()
-            .map(AddressIndex::try_from)
-            .map_or(Ok(None), |v| v.map(Some))
-            .map_err(|_| tonic::Status::invalid_argument("invalid account filter"))?;
-
-        let all_auctions = self
-            .storage
-            .fetch_auctions_by_account(account_filter, include_inactive)
-            .await
-            .map_err(|e| tonic::Status::internal(e.to_string()))?;
-
-        let client = if query_latest_state {
-            Some(
-                AuctionQueryServiceClient::connect(self.node.to_string())
-                    .await
-                    .map_err(|e| tonic::Status::internal(e.to_string()))?,
-            )
-        } else {
-            None
-        };
-
-        let responses = futures::future::join_all(all_auctions.into_iter().map(
-            |(auction_id, note_record, local_seq)| {
-                let maybe_client = client.clone();
-                async move {
-                    let (any_state, positions) = if let Some(mut client2) = maybe_client {
-                        let extra_data = client2
-                            .auction_state_by_id(pb_auction::AuctionStateByIdRequest {
-                                id: Some(auction_id.into()),
-                            })
-                            .await
-                            .map_err(|e| tonic::Status::internal(e.to_string()))?
-                            .into_inner();
-                        (extra_data.auction, extra_data.positions)
-                    } else {
-                        (None, vec![])
-                    };
-
-                    Result::<_, tonic::Status>::Ok(pb::AuctionsResponse {
-                        id: Some(auction_id.into()),
-                        note_record: Some(note_record.into()),
-                        auction: any_state,
-                        positions,
-                        local_seq,
-                    })
-                }
-            },
-        ))
-        .await;
-
-        let stream = stream::iter(responses)
-            .map_err(|e| tonic::Status::internal(format!("error getting auction: {e}")))
-            .boxed();
-
-        Ok(Response::new(stream))
+        Err(tonic::Status::unimplemented("auctions is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
@@ -519,10 +442,36 @@ impl ViewService for ViewServer {
     ) -> Result<tonic::Response<pb::TransactionPlannerResponse>, tonic::Status> {
         let prq = request.into_inner();
 
-        let app_params =
-            self.storage.app_params().await.map_err(|e| {
-                tonic::Status::internal(format!("could not get app params: {:#}", e))
-            })?;
+        if !prq.swaps.is_empty() || !prq.swap_claims.is_empty() {
+            return Err(tonic::Status::unimplemented("swaps are not supported"));
+        }
+        if !prq.position_opens.is_empty()
+            || !prq.position_closes.is_empty()
+            || !prq.position_withdraws.is_empty()
+        {
+            return Err(tonic::Status::unimplemented(
+                "liquidity positions are not supported",
+            ));
+        }
+        if !prq.dutch_auction_schedule_actions.is_empty()
+            || !prq.dutch_auction_end_actions.is_empty()
+            || !prq.dutch_auction_withdraw_actions.is_empty()
+        {
+            return Err(tonic::Status::unimplemented("auctions are not supported"));
+        }
+        if !prq.delegator_votes.is_empty() {
+            return Err(tonic::Status::unimplemented(
+                "governance voting is not supported",
+            ));
+        }
+        if !prq.action_liquidity_tournament_vote.is_empty() {
+            return Err(tonic::Status::unimplemented(
+                "liquidity tournament is not supported",
+            ));
+        }
+        if !prq.ics20_withdrawals.is_empty() || !prq.ibc_relay_actions.is_empty() {
+            return Err(tonic::Status::unimplemented("IBC is not supported"));
+        }
 
         let gas_prices =
             self.storage.gas_prices().await.map_err(|e| {
@@ -554,77 +503,6 @@ impl ViewService for ViewServer {
                 })?;
 
             planner.output(value, address);
-        }
-
-        for swap in prq.swaps {
-            let value: Value = swap
-                .value
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing value"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse value: {e:#}"))
-                })?;
-
-            let target_asset: asset::Id = swap
-                .target_asset
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing target asset"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse target asset: {e:#}"))
-                })?;
-
-            let fee: Fee = swap
-                .fee
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing fee"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse fee: {e:#}"))
-                })?;
-
-            let claim_address: Address = swap
-                .claim_address
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing claim address"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse claim address: {e:#}"))
-                })?;
-
-            planner
-                .swap(value, target_asset, fee, claim_address)
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not plan swap: {e:#}"))
-                })?;
-        }
-
-        for swap_claim in prq.swap_claims {
-            let swap_commitment: StateCommitment = swap_claim
-                .swap_commitment
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing swap commitment"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!(
-                        "Could not parse swap commitment: {e:#}"
-                    ))
-                })?;
-            let swap_record = self
-                .storage
-                // TODO: should there be a timeout on detection here instead?
-                .swap_by_commitment(swap_commitment, false)
-                .await
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!(
-                        "Could not fetch swap by commitment: {e:#}"
-                    ))
-                })?;
-
-            planner.swap_claim(SwapClaimPlan {
-                swap_plaintext: swap_record.swap,
-                position: swap_record.position,
-                output_data: swap_record.output_data,
-                epoch_duration: app_params.sct_params.epoch_duration,
-                proof_blinding_r: Fq::rand(&mut OsRng),
-                proof_blinding_s: Fq::rand(&mut OsRng),
-            });
         }
 
         let current_epoch = if prq.undelegations.is_empty() && prq.delegations.is_empty() {
@@ -691,76 +569,6 @@ impl ViewService for ViewServer {
                 current_epoch.expect("checked that current epoch is present"),
                 value.amount,
                 rate_data,
-            );
-        }
-
-        for position_open in prq.position_opens {
-            let position: Position = position_open
-                .position
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing position"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse position: {e:#}"))
-                })?;
-
-            planner.position_open(position);
-        }
-
-        for position_close in prq.position_closes {
-            let position_id: position::Id = position_close
-                .position_id
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing position_id"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse position ID: {e:#}"))
-                })?;
-
-            planner.position_close(position_id);
-        }
-
-        for position_withdraw in prq.position_withdraws {
-            let position_id: position::Id = position_withdraw
-                .position_id
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing position_id"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse position ID: {e:#}"))
-                })?;
-
-            let reserves: Reserves = position_withdraw
-                .reserves
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing reserves"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse reserves: {e:#}"))
-                })?;
-
-            let trading_pair: TradingPair = position_withdraw
-                .trading_pair
-                .ok_or_else(|| tonic::Status::invalid_argument("Missing pair"))?
-                .try_into()
-                .map_err(|e| {
-                    tonic::Status::invalid_argument(format!("Could not parse pair: {e:#}"))
-                })?;
-
-            planner.position_withdraw(position_id, reserves, trading_pair, 0);
-        }
-
-        // Insert any ICS20 withdrawals.
-        for ics20_withdrawal in prq.ics20_withdrawals {
-            planner.ics20_withdrawal(
-                ics20_withdrawal
-                    .try_into()
-                    .map_err(|e| tonic::Status::invalid_argument(format!("{e:#}")))?,
-            );
-        }
-
-        // Finally, insert all the requested IBC actions.
-        for ibc_action in prq.ibc_relay_actions {
-            planner.ibc_action(
-                ibc_action
-                    .try_into()
-                    .map_err(|e| tonic::Status::invalid_argument(format!("{e:#}")))?,
             );
         }
 
@@ -925,21 +733,17 @@ impl ViewService for ViewServer {
         };
 
         // Next, extend the TxP with the openings of commitments known to our view server
-        // but not included in the transaction body, for instance spent notes or swap claim outputs.
+        // but not included in the transaction body, i.e. spent notes.
         for action in tx.actions() {
-            use penumbra_sdk_transaction::Action;
-            match action {
-                Action::Spend(spend) => {
-                    let nullifier = spend.body.nullifier;
-                    // An error here indicates we don't know the nullifier, so we omit it from the Perspective.
-                    if let Ok(spendable_note_record) =
-                        self.storage.note_by_nullifier(nullifier, false).await
-                    {
-                        txp.spend_nullifiers
-                            .insert(nullifier, spendable_note_record.note);
-                    }
+            if let penumbra_sdk_transaction::Action::Spend(spend) = action {
+                let nullifier = spend.body.nullifier;
+                // An error here indicates we don't know the nullifier, so we omit it from the Perspective.
+                if let Ok(spendable_note_record) =
+                    self.storage.note_by_nullifier(nullifier, false).await
+                {
+                    txp.spend_nullifiers
+                        .insert(nullifier, spendable_note_record.note);
                 }
-                _ => {}
             }
         }
 
@@ -950,9 +754,7 @@ impl ViewService for ViewServer {
         let mut address_views = BTreeMap::new();
         let mut asset_ids = BTreeSet::new();
         for action_view in min_view.action_views() {
-            use penumbra_sdk_transaction::view::action_view::{
-                ActionView, DelegatorVoteView, OutputView, SpendView,
-            };
+            use penumbra_sdk_transaction::view::action_view::{ActionView, OutputView, SpendView};
             match action_view {
                 ActionView::Spend(SpendView::Visible { note, .. }) => {
                     let address = note.address();
@@ -970,7 +772,6 @@ impl ViewService for ViewServer {
                     })?;
                     address_views.insert(memo.return_address(), fvk.view_address(address));
                 }
-                // We can populate asset ids for the assets involved in the auction
                 _ => {}
             }
         }
@@ -1012,32 +813,9 @@ impl ViewService for ViewServer {
     #[instrument(skip_all, level = "trace")]
     async fn swap_by_commitment(
         &self,
-        request: tonic::Request<pb::SwapByCommitmentRequest>,
+        _request: tonic::Request<pb::SwapByCommitmentRequest>,
     ) -> Result<tonic::Response<pb::SwapByCommitmentResponse>, tonic::Status> {
-        self.check_worker().await?;
-
-        let request = request.into_inner();
-
-        let swap_commitment = request
-            .swap_commitment
-            .ok_or_else(|| {
-                tonic::Status::failed_precondition("Missing swap commitment in request")
-            })?
-            .try_into()
-            .map_err(|_| {
-                tonic::Status::failed_precondition("Invalid swap commitment in request")
-            })?;
-
-        let swap = pb::SwapRecord::from(
-            self.storage
-                .swap_by_commitment(swap_commitment, request.await_detection)
-                .await
-                .map_err(|e| tonic::Status::internal(format!("error: {e}")))?,
-        );
-
-        Ok(tonic::Response::new(SwapByCommitmentResponse {
-            swap: Some(swap),
-        }))
+        Err(tonic::Status::unimplemented("swaps is not supported"))
     }
 
     #[allow(deprecated)]
@@ -1298,42 +1076,9 @@ impl ViewService for ViewServer {
     #[instrument(skip_all, level = "trace")]
     async fn notes_for_voting(
         &self,
-        request: tonic::Request<pb::NotesForVotingRequest>,
+        _request: tonic::Request<pb::NotesForVotingRequest>,
     ) -> Result<tonic::Response<Self::NotesForVotingStream>, tonic::Status> {
-        self.check_worker().await?;
-
-        let address_index = request
-            .get_ref()
-            .address_index
-            .to_owned()
-            .map(AddressIndex::try_from)
-            .map_or(Ok(None), |v| v.map(Some))
-            .map_err(|_| tonic::Status::invalid_argument("invalid address index"))?;
-
-        let votable_at_height = request.get_ref().votable_at_height;
-
-        let notes = self
-            .storage
-            .notes_for_voting(address_index, votable_at_height)
-            .await
-            .map_err(|e| tonic::Status::unavailable(format!("error fetching notes: {e}")))?;
-
-        let stream = try_stream! {
-            for (note, identity_key) in notes {
-                yield pb::NotesForVotingResponse {
-                    note_record: Some(note.into()),
-                    identity_key: Some(identity_key.into()),
-                }
-            }
-        };
-
-        Ok(tonic::Response::new(
-            stream
-                .map_err(|e: anyhow::Error| {
-                    tonic::Status::unavailable(format!("error getting notes: {e}"))
-                })
-                .boxed(),
-        ))
+        Err(tonic::Status::unimplemented("governance voting is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
@@ -1348,9 +1093,7 @@ impl ViewService for ViewServer {
             include_specific_denominations,
             include_delegation_tokens,
             include_unbonding_tokens,
-            include_lp_nfts,
-            include_proposal_nfts,
-            include_voting_receipt_tokens,
+            ..
         } = request.get_ref();
 
         // Fetch assets from storage.
@@ -1369,9 +1112,6 @@ impl ViewService for ViewServer {
             for (include, pattern) in [
                 (include_delegation_tokens, "_delegation\\_%"),
                 (include_unbonding_tokens, "_unbonding\\_%"),
-                (include_lp_nfts, "lpnft\\_%"),
-                (include_proposal_nfts, "proposal\\_%"),
-                (include_voting_receipt_tokens, "voted\\_on\\_%"),
             ] {
                 if *include {
                     assets.extend(
@@ -1482,16 +1222,6 @@ impl ViewService for ViewServer {
             .spend_plans()
             .filter(|plan| plan.note.amount() != 0u64.into())
             .map(|spend| spend.note.commit().into())
-            .chain(
-                tx_plan
-                    .swap_claim_plans()
-                    .map(|swap_claim| swap_claim.swap_plaintext.swap_commitment().into()),
-            )
-            .chain(
-                tx_plan
-                    .delegator_vote_plans()
-                    .map(|vote_plan| vote_plan.staked_note.commit().into()),
-            )
             .collect();
 
         tracing::debug!(?requested_note_commitments);
@@ -1662,59 +1392,9 @@ impl ViewService for ViewServer {
     #[instrument(skip_all, level = "trace")]
     async fn owned_position_ids(
         &self,
-        request: tonic::Request<pb::OwnedPositionIdsRequest>,
+        _request: tonic::Request<pb::OwnedPositionIdsRequest>,
     ) -> Result<tonic::Response<Self::OwnedPositionIdsStream>, tonic::Status> {
-        self.check_worker().await?;
-
-        let pb::OwnedPositionIdsRequest {
-            position_state,
-            trading_pair,
-            subaccount,
-        } = request.into_inner();
-
-        let position_state: Option<position::State> = position_state
-            .map(|state| state.try_into())
-            .transpose()
-            .map_err(|e: anyhow::Error| e.context("could not decode position state"))
-            .map_err(|e| tonic::Status::invalid_argument(format!("{:#}", e)))?;
-
-        let trading_pair: Option<TradingPair> = trading_pair
-            .map(|pair| pair.try_into())
-            .transpose()
-            .map_err(|e: anyhow::Error| e.context("could not decode trading pair"))
-            .map_err(|e| tonic::Status::invalid_argument(format!("{:#}", e)))?;
-
-        let subaccount: Option<AddressIndex> = subaccount
-            .map(|a| a.try_into())
-            .transpose()
-            .map_err(|e: anyhow::Error| e.context("could not decode subaccount"))
-            .map_err(|e| tonic::Status::invalid_argument(format!("{:#}", e)))?;
-
-        let ids = self
-            .storage
-            .owned_position_ids(position_state, trading_pair, subaccount)
-            .await
-            .map_err(|e| tonic::Status::unavailable(format!("error getting position ids: {e}")))?;
-
-        let stream = try_stream! {
-            for id in ids {
-                yield pb::OwnedPositionIdsResponse{
-                    position_id: Some(id.into()),
-                    // We null out the randomizer, reflecting that we didn't use it.
-                    subaccount: subaccount.map(|s|
-                        AddressIndex { account: s.account, ..Default::default()}.into()
-                    ),
-                }
-            }
-        };
-
-        Ok(tonic::Response::new(
-            stream
-                .map_err(|e: anyhow::Error| {
-                    tonic::Status::unavailable(format!("error getting position ids: {e}"))
-                })
-                .boxed(),
-        ))
+        Err(tonic::Status::unimplemented("liquidity positions is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
@@ -1728,29 +1408,9 @@ impl ViewService for ViewServer {
     #[instrument(skip_all, level = "trace")]
     async fn unclaimed_swaps(
         &self,
-        _: tonic::Request<pb::UnclaimedSwapsRequest>,
+        _request: tonic::Request<pb::UnclaimedSwapsRequest>,
     ) -> Result<tonic::Response<Self::UnclaimedSwapsStream>, tonic::Status> {
-        self.check_worker().await?;
-
-        let swaps = self.storage.unclaimed_swaps().await.map_err(|e| {
-            tonic::Status::unavailable(format!("error fetching unclaimed swaps: {e}"))
-        })?;
-
-        let stream = try_stream! {
-            for swap in swaps {
-                yield pb::UnclaimedSwapsResponse{
-                    swap: Some(swap.into()),
-                }
-            }
-        };
-
-        Ok(tonic::Response::new(
-            stream
-                .map_err(|e: anyhow::Error| {
-                    tonic::Status::unavailable(format!("error getting unclaimed swaps: {e}"))
-                })
-                .boxed(),
-        ))
+        Err(tonic::Status::unimplemented("swaps is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
@@ -1811,7 +1471,7 @@ impl ViewService for ViewServer {
         &self,
         _request: tonic::Request<pb::LatestSwapsRequest>,
     ) -> Result<tonic::Response<Self::LatestSwapsStream>, tonic::Status> {
-        unimplemented!("latest_swaps currently only implemented on web")
+        Err(tonic::Status::unimplemented("swaps is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
@@ -1819,43 +1479,15 @@ impl ViewService for ViewServer {
         &self,
         _request: tonic::Request<pb::TournamentVotesRequest>,
     ) -> Result<tonic::Response<Self::TournamentVotesStream>, tonic::Status> {
-        unimplemented!("tournament_votes currently only implemented on web")
+        Err(tonic::Status::unimplemented("liquidity tournament is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
     async fn lqt_voting_notes(
         &self,
-        request: tonic::Request<pb::LqtVotingNotesRequest>,
+        _request: tonic::Request<pb::LqtVotingNotesRequest>,
     ) -> Result<tonic::Response<Self::LqtVotingNotesStream>, tonic::Status> {
-        async fn inner(
-            this: &ViewServer,
-            epoch: u64,
-            filter: Option<AddressIndex>,
-        ) -> anyhow::Result<Vec<(SpendableNoteRecord, IdentityKey)>> {
-            let (_, start_height) = this.storage.get_epoch(epoch).await?;
-            let start_height =
-                start_height.ok_or_else(|| anyhow!("missing height for epoch {epoch}"))?;
-            let notes = this.storage.notes_for_voting(filter, start_height).await?;
-            Ok(notes)
-        }
-
-        let request = request.into_inner();
-        let epoch = request.epoch_index;
-        let filter = request
-            .account_filter
-            .map(|x| AddressIndex::try_from(x))
-            .transpose()
-            .map_err(|_| tonic::Status::invalid_argument("invalid account filter"))?;
-        let notes = inner(self, epoch, filter).await.map_err(|e| {
-            tonic::Status::internal(format!("error fetching voting notes: {:#}", e))
-        })?;
-        let stream = tokio_stream::iter(notes.into_iter().map(|(note, _)| {
-            Result::<_, tonic::Status>::Ok(pb::LqtVotingNotesResponse {
-                note_record: Some(note.into()),
-                already_voted: false,
-            })
-        }));
-        Ok(tonic::Response::new(stream.boxed()))
+        Err(tonic::Status::unimplemented("liquidity tournament is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
@@ -1863,7 +1495,7 @@ impl ViewService for ViewServer {
         &self,
         _request: tonic::Request<pb::LpPositionBundleRequest>,
     ) -> Result<tonic::Response<Self::LpPositionBundleStream>, tonic::Status> {
-        unimplemented!("lp_position_bundle currently only implemented on web")
+        Err(tonic::Status::unimplemented("liquidity positions is not supported"))
     }
 
     #[instrument(skip_all, level = "trace")]
@@ -1871,7 +1503,7 @@ impl ViewService for ViewServer {
         &self,
         _request: tonic::Request<pb::LpStrategyCatalogRequest>,
     ) -> Result<tonic::Response<Self::LpStrategyCatalogStream>, tonic::Status> {
-        unimplemented!("lp_strategy_catalog currently only implemented on web")
+        Err(tonic::Status::unimplemented("liquidity positions is not supported"))
     }
 }
 

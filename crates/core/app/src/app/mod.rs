@@ -1,6 +1,4 @@
-use std::process;
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
@@ -12,7 +10,7 @@ use penumbra_sdk_compact_block::component::CompactBlockManager;
 use penumbra_sdk_distributions::component::{Distributions, StateReadExt as _, StateWriteExt as _};
 use penumbra_sdk_fee::component::{FeeComponent, StateReadExt as _, StateWriteExt as _};
 use penumbra_sdk_proto::core::app::v1::TransactionsByHeightResponse;
-use penumbra_sdk_proto::{DomainType, StateWriteProto as _};
+use penumbra_sdk_proto::DomainType;
 use penumbra_sdk_sct::component::clock::EpochRead;
 use penumbra_sdk_sct::component::sct::Sct;
 use penumbra_sdk_sct::component::{StateReadExt as _, StateWriteExt as _};
@@ -27,11 +25,9 @@ use tendermint::abci::{self, Event};
 
 use tendermint::v0_37::abci::{request, response};
 use tendermint::validator::Update;
-use tokio::time::sleep;
 use tracing::{instrument, Instrument};
 
 use crate::action_handler::AppActionHandler;
-use crate::event::EventAppParametersChange;
 use crate::genesis::AppState;
 use crate::params::AppParameters;
 

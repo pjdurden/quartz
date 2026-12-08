@@ -44,7 +44,6 @@ members = [
   "crates/util/tower-trace",
   "crates/view",
   "crates/wallet",
-  "tools/picturesque",
 ]
 
 # The profile that 'cargo dist' will build with

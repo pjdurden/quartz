@@ -7,7 +7,6 @@ use penumbra_sdk_sct::{
     Nullifier,
 };
 use penumbra_sdk_shielded_pool::{note, Note, SpendPlan};
-use penumbra_sdk_tct as tct;
 use penumbra_sdk_transaction::{AuthorizationData, Transaction, TransactionPlan, WitnessData};
 use rand_core::OsRng;
 use std::collections::BTreeMap;
@@ -22,7 +21,6 @@ pub struct MockClient {
     pub nullifiers: BTreeMap<note::StateCommitment, Nullifier>,
     /// Whether a note was spent or not.
     pub spent_notes: BTreeMap<note::StateCommitment, ()>,
-    swaps: BTreeMap<tct::StateCommitment, SwapPlaintext>,
     pub sct: penumbra_sdk_tct::Tree,
 }
 
@@ -36,7 +34,6 @@ impl MockClient {
             spent_notes: Default::default(),
             nullifiers: Default::default(),
             sct: Default::default(),
-            swaps: Default::default(),
         }
     }
 
@@ -170,10 +167,6 @@ impl MockClient {
         self.notes.get(commitment).cloned()
     }
 
-    pub fn swap_by_commitment(&self, commitment: &note::StateCommitment) -> Option<SwapPlaintext> {
-        self.swaps.get(commitment).cloned()
-    }
-
     pub fn position(
         &self,
         commitment: note::StateCommitment,
@@ -203,9 +196,6 @@ impl MockClient {
         let spend_commitment = |spend: &SpendPlan| spend.note.commit();
         let spends = plan.spend_plans().map(spend_commitment);
 
-        let swap_claim_commitment = |swap: &SwapClaimPlan| swap.swap_plaintext.swap_commitment();
-        let swap_claims = plan.swap_claim_plans().map(swap_claim_commitment);
-
         let witness = |commitment| {
             self.sct
                 .witness(commitment)
@@ -215,9 +205,8 @@ impl MockClient {
 
         Ok(WitnessData {
             anchor: self.sct.root(),
-            // TODO: this will only witness spends and swap claims, but not other proofs
+            // TODO: this will only witness spends, but not other proofs
             state_commitment_proofs: spends
-                .chain(swap_claims)
                 .map(witness)
                 .collect::<Result<_, Error>>()?,
         })

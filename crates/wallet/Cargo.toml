@@ -18,7 +18,6 @@ anyhow = {workspace = true}
 ark-std = {workspace = true, default-features = false}
 bincode = {workspace = true}
 bytes = {workspace = true}
-decaf377 = {workspace = true, default-features = true}
 hex = {workspace = true}
 penumbra-sdk-app = {workspace = true, default-features = false}
 penumbra-sdk-asset = {workspace = true, default-features = true}
