@@ -4,7 +4,7 @@
 use crate::network::config::{get_network_dir, NetworkTendermintConfig, ValidatorKeys};
 use anyhow::{Context, Result};
 use penumbra_sdk_app::{
-    app::{MAX_BLOCK_TXS_PAYLOAD_BYTES, MAX_EVIDENCE_SIZE_BYTES},
+    app::MAX_BLOCK_TXS_PAYLOAD_BYTES,
     params::AppParameters,
 };
 use penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID;
@@ -273,9 +273,10 @@ impl NetworkConfig {
             consensus_params: tendermint::consensus::Params {
                 abci: AbciParams::default(),
                 block: tendermint::block::Size {
-                    // 4MB of transactions, plus room for the header and
-                    // the previous block's validator signatures (3.4KB each).
-                    max_bytes: (MAX_BLOCK_TXS_PAYLOAD_BYTES + 1024 * 1024) as u64,
+                    // 4MB of transactions, plus room for the header, the
+                    // previous block's validator signatures (3.4KB each)
+                    // and evidence.
+                    max_bytes: (MAX_BLOCK_TXS_PAYLOAD_BYTES + 2 * 1024 * 1024) as u64,
                     // Set to infinity since a chain running Penumbra won't use
                     // cometbft's notion of gas.
                     max_gas: -1,
@@ -288,8 +289,9 @@ impl NetworkConfig {
                     max_age_num_blocks: 130000,
                     // Similarly, we set the max age duration for evidence to be a little over a week.
                     max_age_duration: tendermint::evidence::Duration(Duration::from_secs(650000)),
-                    // 30KB
-                    max_bytes: MAX_EVIDENCE_SIZE_BYTES as i64,
+                    // 1MB. Evidence of a light client attack carries a commit and
+                    // a validator set, about 5.4KB per validator.
+                    max_bytes: 1024 * 1024,
                 },
                 validator: tendermint::consensus::params::ValidatorParams {
                     pub_key_types: vec![Algorithm::MlDsa65],
