@@ -1,0 +1,133 @@
+# Running Quartz
+
+A Quartz node is two processes on one machine:
+
+- `pd` — the application: validates transactions, holds the chain state, and
+  serves wallets over gRPC (port 8080).
+- `cometbft-quartz` — the consensus engine: talks to other nodes (port 26656)
+  and drives `pd` over a local socket (port 26658). Its RPC is on port 26657.
+
+`pcli` is the command-line wallet. It talks to a node's gRPC port.
+
+## Build
+
+Needs Rust 1.95, a C compiler with libclang, Go 1.27 or newer, and git.
+
+    cargo build --release -p pd -p pcli          # or ./x build ... (uses pixi)
+    consensus/build.sh consensus/bin/cometbft-quartz
+
+`consensus/build.sh` downloads CometBFT v0.37.18 and applies the patches in
+`consensus/patches`. A container build of all three programs:
+
+    docker build -f deployments/containerfiles/Dockerfile -t quartz .
+
+## Try it on one machine
+
+    deployments/scripts/devnet-smoke-test.sh      # starts a network, makes payments, delegates
+    deployments/scripts/run-local-testnet.sh 4    # just run four validators; Ctrl-C to stop
+
+## Start a new network
+
+On the machine that prepares the launch:
+
+    pcli init                                  # prints a seed phrase: write it down
+    pcli view address > my-address.txt
+    pd network generate \
+        --chain-id quartz-1 --preserve-chain-id \
+        --validators-input-file validators.json \
+        --allocations-input-file allocations.csv \
+        --external-addresses 203.0.113.1:26656,203.0.113.2:26656
+
+- `validators.json` lists the first validators (see
+  `testnets/001-quartz-devnet/validators.json`); one entry per validator.
+- `allocations.csv` has the columns `amount,denom,address`. Amounts are in
+  `uquartz` (one millionth of a quartz). A single note holds at most
+  2^64 - 1 `uquartz`; split larger allocations over several lines.
+- Without `--preserve-chain-id` a random suffix is added to the chain id.
+- Useful settings: `--epoch-duration` (blocks), `--unbonding-delay` (blocks),
+  `--active-validator-limit`, `--gas-price-simple`, `--timeout-commit`.
+
+The result is one directory per validator under `~/.quartz/network_data`
+(`node0`, `node1`, ...). Copy each to its machine. Every directory contains
+that validator's secrets:
+
+| File | What it is |
+|---|---|
+| `cometbft/config/priv_validator_key.json` | consensus key; signs blocks. Never run two nodes with the same one. |
+| `cometbft/config/node_key.json` | peer-to-peer identity |
+| `cometbft/config/validator_spend_key.txt` | the validator's wallet: its identity key and its own stake |
+
+Each validator operator imports the wallet and should then keep the file
+offline:
+
+    pcli init import-spend-key validator_spend_key.txt
+
+Start a node (systemd units are in `deployments/systemd`):
+
+    pd start --home ~/.quartz/network_data/node0/pd
+    cometbft-quartz start --home ~/.quartz/network_data/node0/cometbft
+
+Start `pd` first. To let wallets on other machines connect, add
+`--grpc-bind 0.0.0.0:8080`, or `--grpc-auto-https your.domain` for HTTPS.
+
+## Join an existing network
+
+    pd network join --moniker my-node --external-address 203.0.113.9:26656 \
+        http://203.0.113.1:26657
+    pd start &
+    cometbft-quartz start --home ~/.quartz/network_data/node0/cometbft
+
+The argument is the consensus RPC address of any node of the network. If the
+node does not find peers, put one in `persistent_peers` in
+`cometbft/config/config.toml` as `<node id>@<host>:26656`; a node prints its
+id with `cometbft-quartz show-node-id --home <dir>/cometbft`.
+
+## Become a validator
+
+Anyone can. On a synced node made with `pd network join`:
+
+    pcli init import-spend-key ~/.quartz/network_data/node0/cometbft/config/validator_spend_key.txt
+    pcli view address                # have some quartz sent here, for fees
+    pcli validator definition template \
+        --consensus-key-file ~/.quartz/network_data/node0/cometbft/config/priv_validator_key.json \
+        --file validator.toml
+    # edit validator.toml: name, website, commission, enabled = true
+    pcli validator definition upload --file validator.toml
+    pcli validator identity          # delegators need this
+
+The validator joins the active set at the next epoch boundary once it has
+enough stake delegated to rank within the active validator limit:
+
+    pcli tx delegate 1000 --to quartzvalid1...
+
+To change the definition later, edit the file, increase `sequence_number`,
+and upload it again.
+
+## Wallet
+
+    pcli init                         # new wallet; --seed-phrase-stdin to restore
+    pcli view address | balance | notes | sync
+    pcli tx send 12.5 --to quartz1... --memo "thanks"
+    pcli tx sweep                     # merge many small notes
+    pcli tx delegate 100 --to quartzvalid1...
+    pcli tx undelegate 100 --from quartzvalid1...
+    pcli tx undelegate-claim          # after the unbonding delay
+    pcli query validator list
+
+Addresses are long (about 2,000 characters) because they contain a
+post-quantum encryption key; `--to-file` reads one from a file. The wallet's
+key is stored unencrypted in its `config.toml`, readable only by its owner.
+A transaction spends at most eight notes of an asset; `tx sweep` merges notes
+when a payment needs more.
+
+## Limits to know about
+
+- Transactions are about 180 kB per payment. A block carries at most 4 MB of
+  transactions, about 20 payments.
+- A validator's signature is 3.3 kB, so blocks grow with the validator set
+  (about 340 kB per 100 validators).
+- External signers such as tmkms do not support these keys.
+- There is no upgrade or governance mechanism: changing the rules means
+  starting a new chain or coordinating a manual upgrade.
+- See `docs/quartz/spec.md`, section 11, for cryptographic review items that
+  are still open. Do not put real value on a network before they are closed.
