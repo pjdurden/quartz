@@ -37,6 +37,7 @@ penumbra-sdk-tct                     = { workspace = true, default-features = tr
 penumbra-sdk-test-subscriber         = { workspace = true }
 penumbra-sdk-transaction             = { workspace = true, default-features = true }
 penumbra-sdk-txhash                  = { workspace = true, default-features = true }
+penumbra-sdk-wallet                  = { workspace = true }
 quartz-crypto                        = { workspace = true }
 rand_core                            = { workspace = true }
 tap                                  = { workspace = true }
