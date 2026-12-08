@@ -63,9 +63,8 @@ one fixed input layout. `aux` is 0 unless stated.
 
 `v0..v3` and `p0..p2` are 16-bit little-endian limbs of the value and position.
 
-The proof spike used width 16 with no tags. Width 24 adds about 30% more trace columns;
-the estimated effect is a payment proof of about 170 kB instead of 153 kB. This is to be
-re-measured when the circuit is rebuilt (milestone 4).
+The proof spike used width 16 with no tags and measured 153 kB. The circuit as built,
+with width 24 and 48 tree levels, produces a 176 kB proof (section 6.2).
 
 ### 2.3 Other primitives
 
@@ -143,8 +142,9 @@ Block and epoch roots, anchors, and the wallet's ability to skip whole blocks or
 by inserting their roots are unchanged. A transfer may use the root after any past block
 as its anchor.
 
-**Open**: whether to adapt the `penumbra-tct` crate to binary tiers or write a smaller
-tree with the same interface. Decided in milestone 4.
+The tree is implemented in `quartz-crypto` as a sparse binary tree that keeps only the
+paths the wallet asked to witness; the `penumbra-sdk-tct` crate is now a thin layer over
+it.
 
 ## 6. Transfer proof
 
@@ -197,9 +197,11 @@ Both are indistinguishable from real ones on chain.
   Merkle leaves. Prover randomness comes from the operating system.
 - Merkle trees and Fiat-Shamir use Keccak-256.
 - Trace: 128 rows, one Poseidon2 call per row (116 used), constraint degree 3.
-- Initial parameters: blowup 16, 54 queries, 16 bits of query grinding, folding arity 8.
-  Measured in the spike (width 16): 153 kB, 30 ms to prove, 6.4 ms to verify, 119 bits
-  proven and 128 conjectured.
+- Parameters: blowup 16, 54 queries, 16 bits of query grinding, folding arity 8. The
+  trace has 327 columns.
+- Measured: 176,378-byte proof, about 30 ms to prove and 7 ms to verify on a laptop,
+  119 bits of proven and 128 bits of conjectured soundness. Verifiers refuse proofs
+  larger than 400 kB before parsing them.
 
 The parameters, the circuit description and the Poseidon2 constants are hashed into the
 transcript. Changing any of them is a consensus change.
@@ -219,7 +221,7 @@ Each output carries:
 | `cm` | 32 | note commitment |
 | `kem_ct` | 1120 | X-Wing ciphertext to the recipient's `ek` |
 | `payload` | 88 | AEAD of `value (8) || rseed (32) || memo_key (32)` |
-| `ovk_wrap` | 48 | AEAD of the shared secret, for the sender |
+| `ovk_wrap` | 80 | AEAD of `ss (32) || owner (32)`, for the sender |
 
     (kem_ct, ss)  = XWing.Encaps(ek)
     payload_key   = SHAKE256("quartz.payload" || ss || cm)[..32]
@@ -233,7 +235,12 @@ wallet's own `owner`, the transfer's public `asset`, and the decrypted `value` a
 `rseed`, and **discard the note unless it equals `cm`**. ML-KEM never reports failure, so
 a wrong key is detected only by the AEAD tag.
 
-The sender recovers its own outputs by opening `ovk_wrap` and then `payload`.
+The sender recovers its own outputs by opening `ovk_wrap`, which yields the shared
+secret and the recipient's `owner`, and then `payload`.
+
+An unused output slot carries a commitment to a zero-value note with a random owner and
+a ciphertext of random bytes of the same length (with a well-formed KEM ciphertext to a
+throwaway key), so observers cannot tell how many real outputs a transfer has.
 
 A transaction has at most one memo: a fixed 1696-byte ciphertext (1248-byte return
 address, 432 bytes of text, 16-byte tag) under a random `memo_key`. Transactions without
@@ -269,11 +276,21 @@ Validity:
 3. **Balance**, per asset: the sum of `pub_out - pub_in` over the transfers of that asset
    equals what the public actions consume minus what they produce, plus the fee for the
    staking token. All of these amounts are public.
-4. The fee is paid in the staking token and meets the gas price. Hence every transaction
-   contains at least one transfer.
-5. Each public action is valid on its own terms.
+4. The fee is paid in the staking token and meets the gas price. Every transaction
+   contains at least one transfer and at most four.
+5. Within one transfer the two nullifiers differ, and at most one of `pub_in` and
+   `pub_out` is non-zero.
+6. Each public action is valid on its own terms.
 
 An ordinary payment is one transfer with `pub_in = 0` and `pub_out = fee`.
+
+An unused input slot is a dummy: a zero-value note whose tree membership is not checked.
+Its nullifier is still derived inside the proof from the prover's own secrets and is
+recorded like any other, so a dummy cannot be used to mark someone else's note as spent,
+and a transaction cannot be replayed.
+
+Gas: a transfer is charged for 180,000 bytes of block space regardless of its exact
+encoding, so that the fee is known before the proof is made.
 
 The asset of a transfer is public. For ordinary payments this reveals nothing, since
 they all use the staking token. Transfers of delegation tokens are visible as such.
@@ -327,10 +344,7 @@ Open, to resolve before a public testnet:
 
 1. Review status of Plonky3's hiding FRI (section 6.2).
 2. Confirm the key-anonymity claim for X-Wing ciphertexts (section 7).
-3. Tree implementation: adapt `penumbra-tct` or replace it (section 5).
-4. Re-measure the proof with width-24 Poseidon2 and 48 tree levels; confirm the 128-row
-   trace and the size estimate.
-5. Protobuf and domain-string renaming from `penumbra` to `quartz`.
+3. Protobuf package names and Rust crate names still say `penumbra`.
 
 Deferred beyond v1: diversified addresses, hardware-wallet spending, private
 multi-asset, selective disclosure of single transactions, swaps, bridges, proof
