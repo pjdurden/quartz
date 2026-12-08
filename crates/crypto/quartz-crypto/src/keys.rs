@@ -69,6 +69,14 @@ impl SpendKey {
         self.full_viewing_key().address()
     }
 
+    /// The ML-DSA-65 key this account uses to sign validator definitions.
+    ///
+    /// Derived from the same seed, so one backup covers both the funds and
+    /// the validator identity.
+    pub fn validator_identity_key(&self) -> crate::sign::SigningKey {
+        crate::sign::SigningKey::from_seed(self.part::<32>("quartz.validator.identity"))
+    }
+
     pub fn to_bytes(&self) -> [u8; 36] {
         let mut out = [0u8; 36];
         out[..32].copy_from_slice(&self.seed);

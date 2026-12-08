@@ -15,12 +15,11 @@ impl AppActionHandler for Action {
 
     async fn check_stateless(&self, context: TransactionContext) -> Result<()> {
         match self {
-            Action::Spend(action) => action.check_stateless(context).await,
+            Action::Transfer(action) => action.check_stateless(context).await,
             Action::Delegate(action) => action.check_stateless(()).await,
             Action::Undelegate(action) => action.check_stateless(()).await,
             Action::UndelegateClaim(action) => action.check_stateless(()).await,
             Action::ValidatorDefinition(action) => action.check_stateless(()).await,
-            Action::Output(action) => action.check_stateless(()).await,
         }
     }
 
@@ -30,8 +29,7 @@ impl AppActionHandler for Action {
             Action::Undelegate(action) => action.check_historical(state).await,
             Action::UndelegateClaim(action) => action.check_historical(state).await,
             Action::ValidatorDefinition(action) => action.check_historical(state).await,
-            Action::Spend(action) => action.check_historical(state).await,
-            Action::Output(action) => action.check_historical(state).await,
+            Action::Transfer(action) => action.check_historical(state).await,
         }
     }
 
@@ -41,8 +39,7 @@ impl AppActionHandler for Action {
             Action::Undelegate(action) => action.check_and_execute(state).await,
             Action::UndelegateClaim(action) => action.check_and_execute(state).await,
             Action::ValidatorDefinition(action) => action.check_and_execute(state).await,
-            Action::Spend(action) => action.check_and_execute(state).await,
-            Action::Output(action) => action.check_and_execute(state).await,
+            Action::Transfer(action) => action.check_and_execute(state).await,
         }
     }
 }

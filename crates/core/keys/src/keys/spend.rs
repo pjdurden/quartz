@@ -134,6 +134,11 @@ impl SpendKey {
     }
 
     /// The address of the account this key controls.
+    /// The ML-DSA-65 key this account uses to sign validator definitions.
+    pub fn validator_identity_key(&self) -> quartz_crypto::sign::SigningKey {
+        self.inner.validator_identity_key()
+    }
+
     pub fn address(&self) -> Address {
         self.fvk.address()
     }

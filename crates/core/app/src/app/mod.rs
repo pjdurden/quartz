@@ -36,14 +36,14 @@ pub mod state_key;
 /// The inter-block state being written to by the application.
 type InterBlockState = Arc<StateDelta<Snapshot>>;
 
-/// The maximum size of a CometBFT block payload (1MB)
-pub const MAX_BLOCK_TXS_PAYLOAD_BYTES: usize = 1024 * 1024;
+/// The maximum size of a CometBFT block payload (4MB)
+pub const MAX_BLOCK_TXS_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
 
-/// The maximum size of a single individual transaction (96KB).
-pub const MAX_TRANSACTION_SIZE_BYTES: usize = 96 * 1024;
+/// The maximum size of a single individual transaction (1MB).
+pub const MAX_TRANSACTION_SIZE_BYTES: usize = 1024 * 1024;
 
-/// The maximum size of the evidence portion of a block (30KB).
-pub const MAX_EVIDENCE_SIZE_BYTES: usize = 30 * 1024;
+/// The maximum size of the evidence portion of a block (64KB).
+pub const MAX_EVIDENCE_SIZE_BYTES: usize = 64 * 1024;
 
 /// The Penumbra application, written as a bundle of [`Component`]s.
 ///

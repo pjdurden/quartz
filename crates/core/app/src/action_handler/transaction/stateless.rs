@@ -1,61 +1,26 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use penumbra_sdk_transaction::Transaction;
-use penumbra_sdk_txhash::AuthorizingData;
 
-#[tracing::instrument(skip(tx))]
-pub(super) fn valid_binding_signature(tx: &Transaction) -> Result<()> {
-    let auth_hash = tx.auth_hash();
-
-    tracing::debug!(bvk = ?tx.binding_verification_key(), ?auth_hash);
-
-    // Check binding signature.
-    tx.binding_verification_key()
-        .verify(auth_hash.as_bytes(), tx.binding_sig())
-        .context("binding signature failed to verify")
+/// The public balance rule: the actions release exactly the fee.
+pub(super) fn balance_is_zero(tx: &Transaction) -> Result<()> {
+    tx.check_balance()
 }
 
-pub fn num_clues_equal_to_num_outputs(tx: &Transaction) -> anyhow::Result<()> {
-    if tx
-        .transaction_body()
-        .detection_data
-        .unwrap_or_default()
-        .fmd_clues
-        .len()
-        != tx.outputs().count()
-    {
-        Err(anyhow::anyhow!(
-            "consensus rule violated: must have equal number of outputs and FMD clues"
-        ))
-    } else {
-        Ok(())
-    }
+/// Every transaction carries between one and four transfers.
+///
+/// At least one, because transfer proofs are what bind a transaction together
+/// and pay its fee; at most four, to bound the cost of checking it.
+pub(super) fn transfer_count_is_valid(tx: &Transaction) -> Result<()> {
+    tx.check_transfer_count()
 }
 
-#[allow(clippy::if_same_then_else)]
-pub fn check_memo_exists_if_outputs_absent_if_not(tx: &Transaction) -> anyhow::Result<()> {
-    let num_outputs = tx.outputs().count();
-    if num_outputs > 0 && tx.transaction_body().memo.is_none() {
-        Err(anyhow::anyhow!(
-            "consensus rule violated: must have memo if outputs present"
-        ))
-    } else if num_outputs > 0 && tx.transaction_body().memo.is_some() {
-        Ok(())
-    } else if num_outputs == 0 && tx.transaction_body().memo.is_none() {
-        Ok(())
-    } else {
-        Err(anyhow::anyhow!(
-            "consensus rule violated: cannot have memo if no outputs present"
-        ))
-    }
-}
+use crate::app::MAX_TRANSACTION_SIZE_BYTES as MAX_TRANSACTION_SIZE;
 
-pub fn check_non_empty_transaction(tx: &Transaction) -> anyhow::Result<()> {
-    let num_actions = tx.actions().count();
-    if num_actions > 0 {
-        Ok(())
-    } else {
-        Err(anyhow::anyhow!(
-            "consensus rule violated: transaction must have more than 0 actions"
-        ))
-    }
+pub(super) fn size_is_valid(tx: &Transaction) -> Result<()> {
+    let size = tx.encode_to_vec().len();
+    anyhow::ensure!(
+        size <= MAX_TRANSACTION_SIZE,
+        "transaction is {size} bytes; the limit is {MAX_TRANSACTION_SIZE}"
+    );
+    Ok(())
 }

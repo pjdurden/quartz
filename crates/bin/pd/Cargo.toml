@@ -14,9 +14,9 @@ rust-version = "1.75"
 dist = true
 
 [features]
-default = ["download-proving-keys"]
-std = ["ibc-types/std"]
-download-proving-keys = ["penumbra-sdk-proof-params/download-proving-keys"]
+default = []
+std = []
+download-proving-keys = []
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -25,7 +25,6 @@ anyhow = "1"
 
 [dependencies]
 anyhow                           = { workspace = true }
-ark-ff                           = { workspace = true, default-features = true }
 async-stream                     = { workspace = true }
 async-trait                      = { workspace = true }
 axum                             = { workspace = true, features = ["http2"] }
@@ -38,8 +37,6 @@ chrono                           = { workspace = true, default-features = false,
 clap                             = { workspace = true, features = ["derive", "env"] }
 cnidarium                        = { workspace = true, features = ["migration", "rpc"], default-features = true }
 csv                              = "1.1"
-decaf377                         = { workspace = true, features = ["parallel"], default-features = true }
-decaf377-rdsa                    = { workspace = true }
 directories                      = { workspace = true }
 ed25519-consensus                = { workspace = true }
 flate2                           = "1.0.28"
@@ -63,7 +60,6 @@ penumbra-sdk-app                     = { workspace = true, default-features = tr
 penumbra-sdk-asset                   = { workspace = true, default-features = true }
 penumbra-sdk-auto-https              = { version = "2.1.1", path = "../../util/auto-https" }
 penumbra-sdk-compact-block           = { workspace = true, default-features = true }
-penumbra-sdk-custody                 = { workspace = true }
 penumbra-sdk-fee                     = { workspace = true, default-features = true }
 penumbra-sdk-keys                    = { workspace = true, default-features = true }
 penumbra-sdk-num                     = { workspace = true, default-features = true }
@@ -115,10 +111,6 @@ url = { workspace = true }
 zip = "0.6"
 
 [dev-dependencies]
-penumbra-sdk-proof-params = { workspace = true, features = [
-    "bundled-proving-keys",
-    "download-proving-keys",
-], default-features = true }
 assert_cmd = { workspace = true }
 predicates = "2.1"
 prost-reflect = "0.14.3"
