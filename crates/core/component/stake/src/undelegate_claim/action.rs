@@ -93,7 +93,9 @@ impl TryFrom<pb::UndelegateClaimBody> for UndelegateClaimBody {
             unbonding_amount: d
                 .unbonding_amount
                 .ok_or_else(|| anyhow::anyhow!("missing unbonding amount"))?
-                .try_into()?,
+                .try_into()
+                .map_err(anyhow::Error::from)
+                .and_then(crate::check_action_amount)?,
             unbonding_start_height: d.unbonding_start_height,
         })
     }

@@ -33,7 +33,7 @@ pub const NUM_QUERIES: usize = 54;
 pub const QUERY_POW_BITS: usize = 16;
 pub const MAX_LOG_ARITY: usize = 3;
 /// Upper bound on an encoded proof accepted by the verifier.
-pub const MAX_PROOF_SIZE: usize = 400 * 1024;
+pub const MAX_PROOF_SIZE: usize = 200 * 1024;
 
 /// Absorbed into the transcript before anything else. Any change to the
 /// statement or the parameters must change this string.
@@ -341,7 +341,11 @@ pub fn verify(public: &TransferPublic, proof: &TransferProof) -> Result<(), Veri
     // A malformed proof must never take a validator down: treat a panic in
     // decoding or verification as a rejection.
     let outcome = std::panic::catch_unwind(|| {
-        let decoded: Proof = postcard::from_bytes(&proof.0).map_err(|_| VerifyError::Malformed)?;
+        let (decoded, rest): (Proof, &[u8]) =
+            postcard::take_from_bytes(&proof.0).map_err(|_| VerifyError::Malformed)?;
+        if !rest.is_empty() {
+            return Err(VerifyError::Malformed);
+        }
         p3_uni_stark::verify(&config(), &TransferAir::new(), &decoded, &values)
             .map_err(|_| VerifyError::Invalid)
     });

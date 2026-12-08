@@ -46,6 +46,10 @@ On the machine that prepares the launch:
 - Without `--preserve-chain-id` a random suffix is added to the chain id.
 - Useful settings: `--epoch-duration` (blocks), `--unbonding-delay` (blocks),
   `--active-validator-limit`, `--gas-price-simple`, `--timeout-commit`.
+- `--gas-price-simple` sets the fee level, in thousandths of a `uquartz` per
+  unit of gas. A payment uses 190,000 gas, so the default of 100 makes a
+  payment cost about 0.02 quartz. With 0, transactions are free and anyone can
+  fill blocks at no cost.
 
 The result is one directory per validator under `~/.quartz/network_data`
 (`node0`, `node1`, ...). Copy each to its machine. Every directory contains

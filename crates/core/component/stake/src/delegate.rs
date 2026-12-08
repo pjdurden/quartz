@@ -87,11 +87,67 @@ impl TryFrom<pb::Delegate> for Delegate {
             unbonded_amount: d
                 .unbonded_amount
                 .ok_or_else(|| anyhow::anyhow!("missing unbonded amount"))?
-                .try_into()?,
+                .try_into()
+                .map_err(anyhow::Error::from)
+                .and_then(crate::check_action_amount)?,
             delegation_amount: d
                 .delegation_amount
                 .ok_or_else(|| anyhow::anyhow!("missing delegation amount"))?
-                .try_into()?,
+                .try_into()
+                .map_err(anyhow::Error::from)
+                .and_then(crate::check_action_amount)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Penalty, Undelegate};
+    use penumbra_sdk_proto::core::component::stake::v1 as pbs;
+    use penumbra_sdk_sct::epoch::Epoch;
+
+    /// Staking actions carry public amounts that the balance rule lets cancel
+    /// against each other, so absurd amounts must be refused when decoding,
+    /// before any rate arithmetic runs on them.
+    #[test]
+    fn oversized_amounts_are_refused_at_decode() {
+        let identity = IdentityKey([7u8; 32]);
+        let ok = Delegate {
+            validator_identity: identity,
+            epoch_index: 1,
+            unbonded_amount: u64::MAX.into(),
+            delegation_amount: 5u64.into(),
+        };
+        assert!(Delegate::try_from(pb::Delegate::from(ok.clone())).is_ok());
+
+        let mut big = ok.clone();
+        big.unbonded_amount = (u128::from(u64::MAX) + 1).into();
+        assert!(Delegate::try_from(pb::Delegate::from(big)).is_err());
+        let mut big = ok;
+        big.delegation_amount = u128::MAX.into();
+        assert!(Delegate::try_from(pb::Delegate::from(big)).is_err());
+
+        let undelegate = Undelegate {
+            validator_identity: identity,
+            from_epoch: Epoch {
+                index: 1,
+                start_height: 1,
+            },
+            unbonded_amount: 5u64.into(),
+            delegation_amount: u128::MAX.into(),
+        };
+        assert!(Undelegate::try_from(pb::Undelegate::from(undelegate)).is_err());
+    }
+
+    #[test]
+    fn a_penalty_above_one_is_refused_at_decode() {
+        let two = penumbra_sdk_num::fixpoint::U128x128::from(2u128);
+        let proto = pbs::Penalty {
+            inner: <[u8; 32]>::from(two).to_vec(),
+        };
+        assert!(Penalty::try_from(proto).is_err());
+        let none = Penalty::from_percent(0);
+        assert!(Penalty::try_from(pbs::Penalty::from(none)).is_ok());
     }
 }

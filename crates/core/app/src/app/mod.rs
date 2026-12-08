@@ -288,6 +288,12 @@ impl App {
     /// Wrapper function for [`Self::deliver_tx`]  that decodes from bytes.
     pub async fn deliver_tx_bytes(&mut self, tx_bytes: &[u8]) -> Result<Vec<abci::Event>> {
         let tx = Arc::new(Transaction::decode(tx_bytes).context("decoding transaction")?);
+        // Fees are charged on what the transaction contains, so its bytes must
+        // contain nothing else: no unknown fields, no alternative encodings.
+        anyhow::ensure!(
+            tx.encode_to_vec() == tx_bytes,
+            "transaction is not in its canonical encoding"
+        );
         self.deliver_tx(tx)
             .await
             .context("failed to deliver transaction")

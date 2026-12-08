@@ -136,6 +136,32 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
         "altered transaction was accepted"
     );
 
+    // 4. Padding is refused, in the proof and around the transaction: fees
+    //    are charged for the canonical size.
+    let mut padded = tx.clone();
+    for action in padded.transaction_body.actions.iter_mut() {
+        if let penumbra_sdk_transaction::Action::Transfer(transfer) = action {
+            transfer.proof.0.push(0);
+        }
+    }
+    assert!(
+        !accepted(&storage, &padded).await,
+        "a transaction with a padded proof was accepted"
+    );
+    let mut padded_bytes = tx.encode_to_vec();
+    padded_bytes.extend_from_slice(&[0xC0, 0x3E, 0x01]); // unknown field 1000
+    assert!(
+        App::new(storage.latest_snapshot())
+            .deliver_tx_bytes(&padded_bytes)
+            .await
+            .is_err(),
+        "a transaction with extra bytes was accepted"
+    );
+    assert!(App::new(storage.latest_snapshot())
+        .deliver_tx_bytes(&tx.encode_to_vec())
+        .await
+        .is_ok());
+
     assert!(
         accepted(&storage, &tx).await,
         "honest transaction was refused"

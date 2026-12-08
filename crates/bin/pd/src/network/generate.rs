@@ -53,6 +53,10 @@ pub struct NetworkConfig {
     pub tendermint_timeout_commit: Option<tendermint::Timeout>,
 }
 
+/// Gas price used when `--gas-price-simple` is not given, in thousandths of
+/// a uquartz per unit of gas: about 0.02 quartz per payment.
+pub const DEFAULT_GAS_PRICE_SIMPLE: u64 = 100;
+
 impl NetworkConfig {
     /// Create a new testnet configuration, optionally customizing the allocations and validator
     /// set. By default, will use the prepared Discord allocations and Penumbra Labs CI validator
@@ -208,7 +212,9 @@ impl NetworkConfig {
         // Look up default app params, so we can fill in defaults.
         let default_app_params = AppParameters::default();
 
-        let gas_price_simple = gas_price_simple.unwrap_or_default();
+        // Free transactions would let anyone fill blocks and grow the state at no
+        // cost, so the default is a small price rather than zero.
+        let gas_price_simple = gas_price_simple.unwrap_or(DEFAULT_GAS_PRICE_SIMPLE);
 
         let app_state = penumbra_sdk_app::genesis::Content {
             chain_id: chain_id.to_string(),

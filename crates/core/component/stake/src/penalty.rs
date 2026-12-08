@@ -122,6 +122,12 @@ impl From<Penalty> for pbs::Penalty {
 impl TryFrom<pbs::Penalty> for Penalty {
     type Error = anyhow::Error;
     fn try_from(v: pbs::Penalty) -> Result<Self, Self::Error> {
-        Ok(Penalty::try_from(v.inner.as_slice())?)
+        let penalty = Penalty::try_from(v.inner.as_slice())?;
+        // A penalty is the fraction kept, so it is never more than one.
+        anyhow::ensure!(
+            penalty.0 <= U128x128::from(1u128),
+            "penalty keeps more than the whole amount"
+        );
+        Ok(penalty)
     }
 }

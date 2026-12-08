@@ -298,6 +298,12 @@ they all use the staking token. Transfers of delegation tokens are visible as su
 
 **Deferred**: hiding the asset inside the proof (private multi-asset), swaps, IBC.
 
+Encoding rules that fees depend on: a transaction is accepted only in its canonical
+protobuf encoding (re-encoding the decoded transaction must give the same bytes), a
+proof must decode with no bytes left over and is at most 200 kB, and the amounts in
+Delegate, Undelegate and UndelegateClaim actions are at most 2^64 - 1. A claim's
+penalty (the fraction kept) is at most 1.
+
 ## 9. Staking
 
 Staking rules, rates, unbonding and slashing are unchanged from Penumbra. Delegation and

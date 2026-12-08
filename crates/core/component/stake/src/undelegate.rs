@@ -106,11 +106,15 @@ impl TryFrom<pb::Undelegate> for Undelegate {
             unbonded_amount: d
                 .unbonded_amount
                 .ok_or_else(|| anyhow::anyhow!("missing unbonded_amount"))?
-                .try_into()?,
+                .try_into()
+                .map_err(anyhow::Error::from)
+                .and_then(crate::check_action_amount)?,
             delegation_amount: d
                 .delegation_amount
                 .ok_or_else(|| anyhow::anyhow!("missing delegation_amount"))?
-                .try_into()?,
+                .try_into()
+                .map_err(anyhow::Error::from)
+                .and_then(crate::check_action_amount)?,
         })
     }
 }

@@ -130,18 +130,9 @@ mod tests {
             Digest::from_limbs(&[1]),
             Digest::from_limbs(&[2]),
         );
-        let expected = std::env::var("QUARTZ_PRINT_VECTORS").ok();
-        if expected.is_some() {
-            println!("commit vector: {out}");
-        }
         assert_eq!(
-            out,
-            hash(
-                tag::COMMIT,
-                0,
-                Digest::from_limbs(&[1]),
-                Digest::from_limbs(&[2])
-            )
+            out.to_string(),
+            "0ee0962f27935542c6a1282312712f29cc7f76510495a27cba045147df503a13"
         );
     }
 }
