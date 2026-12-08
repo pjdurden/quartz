@@ -117,7 +117,13 @@ struct TransferSpec {
 
 impl TransferSpec {
     fn empty(asset_id: asset::Id) -> Self {
-        Self { asset_id, inputs: Vec::new(), recipients: Vec::new(), pub_in: 0, pub_out: 0 }
+        Self {
+            asset_id,
+            inputs: Vec::new(),
+            recipients: Vec::new(),
+            pub_in: 0,
+            pub_out: 0,
+        }
     }
 }
 
@@ -139,7 +145,11 @@ impl<'a> Planner<'a> {
             spend_key.full_viewing_key() == state.full_viewing_key(),
             "the spend key does not match the wallet state"
         );
-        Ok(Self { state, spend_key, chain })
+        Ok(Self {
+            state,
+            spend_key,
+            chain,
+        })
     }
 
     /// The fee of a transaction with `transfers` transfers and the given other actions.
@@ -255,8 +265,16 @@ impl<'a> Planner<'a> {
         }
         // The chain checks the signature over the protobuf encoding of the validator.
         let auth_sig = signing_key.sign(&validator.encode_to_vec());
-        let definition = validator::Definition { validator, auth_sig };
-        self.build(rng, vec![Action::ValidatorDefinition(definition)], None, None)
+        let definition = validator::Definition {
+            validator,
+            auth_sig,
+        };
+        self.build(
+            rng,
+            vec![Action::ValidatorDefinition(definition)],
+            None,
+            None,
+        )
     }
 
     /// Plans one round of consolidation: transactions that each merge pairs
@@ -286,7 +304,11 @@ impl<'a> Planner<'a> {
                     continue;
                 }
                 let mut fee_left = self.fee_for(pairs.len(), &[]).amount().value();
-                let total: u128 = pairs.iter().flat_map(|p| p.iter()).map(|r| r.amount() as u128).sum();
+                let total: u128 = pairs
+                    .iter()
+                    .flat_map(|p| p.iter())
+                    .map(|r| r.amount() as u128)
+                    .sum();
                 if total <= fee_left {
                     // Merging these notes would cost more than they hold.
                     continue;
@@ -300,7 +322,11 @@ impl<'a> Planner<'a> {
                     specs.push(TransferSpec {
                         asset_id: staking,
                         inputs: pair.iter().map(|r| (*r).clone()).collect(),
-                        recipients: if kept > 0 { vec![(self.state.address(), kept)] } else { vec![] },
+                        recipients: if kept > 0 {
+                            vec![(self.state.address(), kept)]
+                        } else {
+                            vec![]
+                        },
                         pub_in: 0,
                         pub_out: pub_out as u64,
                     });
@@ -313,7 +339,12 @@ impl<'a> Planner<'a> {
         // Other assets: up to three merges per transaction, plus one transfer
         // of staking tokens to pay the fee.
         let mut pairs: Vec<(asset::Id, Vec<NoteRecord>)> = Vec::new();
-        for asset_id in self.state.balances().into_keys().filter(|id| *id != staking) {
+        for asset_id in self
+            .state
+            .balances()
+            .into_keys()
+            .filter(|id| *id != staking)
+        {
             let mut notes = self.state.unspent_notes_of(asset_id);
             notes.reverse();
             for pair in notes.chunks_exact(2) {
@@ -344,8 +375,14 @@ impl<'a> Planner<'a> {
                 if transactions.is_empty() {
                     // Nothing else is happening this round, so say why.
                     return Err(PlanError::InsufficientFunds {
-                        needed: self.format(Value { amount: fee.into(), asset_id: staking }),
-                        available: self.format(Value { amount: fee_sum.into(), asset_id: staking }),
+                        needed: self.format(Value {
+                            amount: fee.into(),
+                            asset_id: staking,
+                        }),
+                        available: self.format(Value {
+                            amount: fee_sum.into(),
+                            asset_id: staking,
+                        }),
                     });
                 }
                 // The staking notes are being merged this round; the other
@@ -357,7 +394,11 @@ impl<'a> Planner<'a> {
             let mut specs = vec![TransferSpec {
                 asset_id: staking,
                 inputs: fee_inputs,
-                recipients: if change > 0 { vec![(self.state.address(), change)] } else { vec![] },
+                recipients: if change > 0 {
+                    vec![(self.state.address(), change)]
+                } else {
+                    vec![]
+                },
                 pub_in: 0,
                 pub_out: fee as u64,
             }];
@@ -466,7 +507,10 @@ impl<'a> Planner<'a> {
         payment: Option<(Address, u128)>,
     ) -> Result<Vec<TransferSpec>, PlanError> {
         let pay_amount = payment.as_ref().map_or(0, |(_, amount)| *amount);
-        let value = |amount: u128| Value { amount: amount.into(), asset_id };
+        let value = |amount: u128| Value {
+            amount: amount.into(),
+            asset_id,
+        };
 
         // More enters the pool than leaves it: no notes are spent, and the
         // surplus becomes a new note of ours.
@@ -474,11 +518,12 @@ impl<'a> Planner<'a> {
             if pay_amount > 0 {
                 // Paying someone out of freshly produced value is something
                 // no plan here needs.
-                return Err(anyhow!("unsupported combination of public and private amounts").into());
+                return Err(
+                    anyhow!("unsupported combination of public and private amounts").into(),
+                );
             }
-            let pub_in = u64::try_from(inn - out).map_err(|_| {
-                anyhow!("{} does not fit in a note", self.format(value(inn - out)))
-            })?;
+            let pub_in = u64::try_from(inn - out)
+                .map_err(|_| anyhow!("{} does not fit in a note", self.format(value(inn - out))))?;
             return Ok(vec![TransferSpec {
                 pub_in,
                 recipients: vec![(self.state.address(), pub_in)],
@@ -514,7 +559,9 @@ impl<'a> Planner<'a> {
             selected.push(record.clone());
         }
         if selected.len() > MAX_INPUTS_PER_TRANSACTION {
-            return Err(PlanError::TooManyNotes { needed: self.format(value(needed)) });
+            return Err(PlanError::TooManyNotes {
+                needed: self.format(value(needed)),
+            });
         }
 
         // Two notes per transfer. Each transfer first releases what is still
@@ -578,7 +625,10 @@ impl<'a> Planner<'a> {
                 .inputs
                 .iter()
                 .map(|record| {
-                    Ok(TransferInput { note: record.note, proof: self.state.witness(record)? })
+                    Ok(TransferInput {
+                        note: record.note,
+                        proof: self.state.witness(record)?,
+                    })
                 })
                 .collect::<anyhow::Result<Vec<_>>>()?;
             let recipients: Vec<TransferRecipient> = spec

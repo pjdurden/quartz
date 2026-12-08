@@ -34,7 +34,13 @@ impl App {
     pub fn load(home: &Path, node_override: Option<String>) -> anyhow::Result<Self> {
         let config = PcliConfig::load(&home.join(CONFIG_FILE))?;
         let node_url = node_override.unwrap_or_else(|| config.grpc_url.clone());
-        Ok(Self { config, home: home.to_path_buf(), node_url, state: None, node: None })
+        Ok(Self {
+            config,
+            home: home.to_path_buf(),
+            node_url,
+            state: None,
+            node: None,
+        })
     }
 
     pub fn state_path(&self) -> PathBuf {
@@ -131,7 +137,11 @@ impl App {
             .chain_id()
             .context("the wallet has not synced yet")?
             .to_string();
-        Ok(ChainContext { chain_id, gas_prices: node.gas_prices().await?, expiry_height: 0 })
+        Ok(ChainContext {
+            chain_id,
+            gas_prices: node.gas_prices().await?,
+            expiry_height: 0,
+        })
     }
 
     /// Runs `plan` with a planner for this wallet.
@@ -149,7 +159,10 @@ impl App {
     /// is in a block. The wallet is synced and saved along the way.
     pub async fn submit(&mut self, plan: UnprovenTransaction) -> anyhow::Result<TransactionId> {
         let cache = self.state()?.asset_cache();
-        println!("Fee: {}", format_value(plan.transaction_parameters.fee.0, &cache));
+        println!(
+            "Fee: {}",
+            format_value(plan.transaction_parameters.fee.0, &cache)
+        );
         eprintln!("Building the transaction...");
         // Proving is CPU work; keep it off the async runtime's threads.
         let transaction = tokio::task::spawn_blocking(move || plan.prove())
@@ -161,7 +174,10 @@ impl App {
         let node = self.node().await?;
         self.state()?;
         let state = self.state.as_mut().expect("loaded above");
-        match node.submit_and_wait(state, &transaction, CONFIRMATION_TIMEOUT).await {
+        match node
+            .submit_and_wait(state, &transaction, CONFIRMATION_TIMEOUT)
+            .await
+        {
             Ok((id, height)) => {
                 self.save_state()?;
                 println!("Transaction {id} is confirmed in block {height}.");

@@ -1,10 +1,8 @@
 use {
-    penumbra_sdk_app::genesis::AppState,
-    penumbra_sdk_keys::keys::SpendKey,
+    penumbra_sdk_app::genesis::AppState, penumbra_sdk_keys::keys::SpendKey,
     penumbra_sdk_mock_consensus::builder::Builder,
     penumbra_sdk_proto::penumbra::core::component::stake::v1::Validator as PenumbraValidator,
-    penumbra_sdk_shielded_pool::genesis::Allocation,
-    penumbra_sdk_stake::DelegationToken,
+    penumbra_sdk_shielded_pool::genesis::Allocation, penumbra_sdk_stake::DelegationToken,
     tracing::trace,
 };
 

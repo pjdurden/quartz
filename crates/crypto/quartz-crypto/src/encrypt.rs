@@ -46,7 +46,9 @@ mod serde_bytes_array {
         s.serialize_bytes(v)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>, const N: usize>(d: D) -> Result<[u8; N], D::Error> {
+    pub fn deserialize<'de, D: Deserializer<'de>, const N: usize>(
+        d: D,
+    ) -> Result<[u8; N], D::Error> {
         let bytes = <Vec<u8>>::deserialize(d)?;
         bytes
             .try_into()
@@ -66,7 +68,9 @@ fn seal(key: [u8; 32], plaintext: &[u8]) -> Vec<u8> {
 }
 
 fn open(key: [u8; 32], ciphertext: &[u8]) -> Option<Vec<u8>> {
-    aead(key).decrypt(Nonce::from_slice(&[0u8; 12]), ciphertext).ok()
+    aead(key)
+        .decrypt(Nonce::from_slice(&[0u8; 12]), ciphertext)
+        .ok()
 }
 
 fn payload_key(shared: &[u8], commitment: Digest) -> [u8; 32] {
@@ -142,7 +146,11 @@ impl OutputCiphertext {
         // A real encapsulation to a throwaway key, so the KEM part is well formed.
         let mut seed = [0u8; 32];
         rng.fill_bytes(&mut seed);
-        let throwaway = IncomingViewingKey { owner: Digest::ZERO, dk: seed }.address();
+        let throwaway = IncomingViewingKey {
+            owner: Digest::ZERO,
+            dk: seed,
+        }
+        .address();
         let mut randomness = [0u8; x_wing::ENCAPSULATION_RANDOMNESS_SIZE];
         rng.fill_bytes(&mut randomness);
         let (ct, _) = throwaway
@@ -181,8 +189,10 @@ impl OutputCiphertext {
     ) -> Option<(NotePlaintext, Digest)> {
         let wrapped = open(ovk_wrap_key(ovk, commitment, &self.kem_ct), &self.ovk_wrap)?;
         let owner = Digest::from_bytes(&wrapped[32..]).ok()?;
-        let plaintext =
-            NotePlaintext::from_bytes(&open(payload_key(&wrapped[..32], commitment), &self.payload)?)?;
+        let plaintext = NotePlaintext::from_bytes(&open(
+            payload_key(&wrapped[..32], commitment),
+            &self.payload,
+        )?)?;
         Some((plaintext, owner))
     }
 
@@ -253,7 +263,10 @@ impl Memo {
         let text = &plain[ADDRESS_SIZE..];
         let end = text.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1);
         let text = String::from_utf8(text[..end].to_vec()).map_err(|_| MemoError::Malformed)?;
-        Ok(Self { return_address, text })
+        Ok(Self {
+            return_address,
+            text,
+        })
     }
 }
 
@@ -278,16 +291,27 @@ mod tests {
             rseed: Digest::random(&mut OsRng),
         };
         let cm = note.commit();
-        let plain = NotePlaintext { value: note.value, rseed: note.rseed, memo_key: [5; 32] };
-        let ct = OutputCiphertext::encrypt(&mut OsRng, &recipient.address(), &sender.ovk, cm, plain);
+        let plain = NotePlaintext {
+            value: note.value,
+            rseed: note.rseed,
+            memo_key: [5; 32],
+        };
+        let ct =
+            OutputCiphertext::encrypt(&mut OsRng, &recipient.address(), &sender.ovk, cm, plain);
 
         assert_eq!(ct.decrypt_incoming(&recipient.incoming(), cm), Some(plain));
         assert_eq!(ct.decrypt_incoming(&stranger.incoming(), cm), None);
-        assert_eq!(ct.decrypt_outgoing(&sender.ovk, cm), Some((plain, recipient.owner())));
+        assert_eq!(
+            ct.decrypt_outgoing(&sender.ovk, cm),
+            Some((plain, recipient.owner()))
+        );
         assert_eq!(ct.decrypt_outgoing(&stranger.ovk, cm), None);
 
         // Bound to the commitment.
-        assert_eq!(ct.decrypt_incoming(&recipient.incoming(), Digest::ZERO), None);
+        assert_eq!(
+            ct.decrypt_incoming(&recipient.incoming(), Digest::ZERO),
+            None
+        );
         assert_eq!(OutputCiphertext::from_bytes(&ct.to_bytes()), Some(ct));
     }
 

@@ -70,9 +70,7 @@ impl DomainType for IdentityKey {
 
 impl From<IdentityKey> for pb::IdentityKey {
     fn from(ik: IdentityKey) -> Self {
-        pb::IdentityKey {
-            ik: ik.0.to_vec(),
-        }
+        pb::IdentityKey { ik: ik.0.to_vec() }
     }
 }
 

@@ -37,7 +37,9 @@ impl AppActionHandler for Transaction {
         // Transfer proofs commit to this hash, which covers every action, the
         // parameters and the memo. A proof lifted from another transaction
         // fails, and so does any change to this one.
-        let context = TransactionContext { effect_hash: self.effect_hash() };
+        let context = TransactionContext {
+            effect_hash: self.effect_hash(),
+        };
 
         // Currently, we need to clone the component actions so that the spawned
         // futures can have 'static lifetimes. In the future, we could try to

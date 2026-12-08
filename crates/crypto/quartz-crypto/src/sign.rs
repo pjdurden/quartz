@@ -59,7 +59,10 @@ pub struct VerificationKey(Vec<u8>);
 impl VerificationKey {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, SignError> {
         if bytes.len() != VERIFICATION_KEY_SIZE {
-            return Err(SignError::Length { expected: VERIFICATION_KEY_SIZE, got: bytes.len() });
+            return Err(SignError::Length {
+                expected: VERIFICATION_KEY_SIZE,
+                got: bytes.len(),
+            });
         }
         Ok(Self(bytes.to_vec()))
     }
@@ -72,11 +75,15 @@ impl VerificationKey {
         let encoded_key = EncodedVerifyingKey::<MlDsa65>::try_from(&self.0[..])
             .map_err(|_| SignError::Malformed)?;
         let key = ml_dsa::VerifyingKey::<MlDsa65>::decode(&encoded_key);
-        let encoded = EncodedSignature::<MlDsa65>::try_from(signature).map_err(|_| {
-            SignError::Length { expected: SIGNATURE_SIZE, got: signature.len() }
-        })?;
-        let signature = ml_dsa::Signature::<MlDsa65>::decode(&encoded).ok_or(SignError::Malformed)?;
-        key.verify(message, &signature).map_err(|_| SignError::Invalid)
+        let encoded =
+            EncodedSignature::<MlDsa65>::try_from(signature).map_err(|_| SignError::Length {
+                expected: SIGNATURE_SIZE,
+                got: signature.len(),
+            })?;
+        let signature =
+            ml_dsa::Signature::<MlDsa65>::decode(&encoded).ok_or(SignError::Malformed)?;
+        key.verify(message, &signature)
+            .map_err(|_| SignError::Invalid)
     }
 }
 

@@ -124,11 +124,24 @@ mod tests {
     /// Pins the hash so an accidental change of constants or layout is caught.
     #[test]
     fn test_vector() {
-        let out = hash(tag::COMMIT, 0, Digest::from_limbs(&[1]), Digest::from_limbs(&[2]));
+        let out = hash(
+            tag::COMMIT,
+            0,
+            Digest::from_limbs(&[1]),
+            Digest::from_limbs(&[2]),
+        );
         let expected = std::env::var("QUARTZ_PRINT_VECTORS").ok();
         if expected.is_some() {
             println!("commit vector: {out}");
         }
-        assert_eq!(out, hash(tag::COMMIT, 0, Digest::from_limbs(&[1]), Digest::from_limbs(&[2])));
+        assert_eq!(
+            out,
+            hash(
+                tag::COMMIT,
+                0,
+                Digest::from_limbs(&[1]),
+                Digest::from_limbs(&[2])
+            )
+        );
     }
 }

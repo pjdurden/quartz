@@ -106,7 +106,10 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
         .send(
             &mut OsRng,
             &bob_key.address(),
-            Value { amount: payment.into(), asset_id: staking },
+            Value {
+                amount: payment.into(),
+                asset_id: staking,
+            },
             Some("for lunch".to_string()),
         )
         .map_err(|e| anyhow!("planning the payment: {e:?}"))?
@@ -116,27 +119,54 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
     // 2. A copy with a changed expiry height is refused: the proofs commit
     //    to the whole transaction.
     let mut tampered = tx.clone();
-    tampered.transaction_body.transaction_parameters.expiry_height = 1_000_000;
-    assert!(!accepted(&storage, &tampered).await, "tampered transaction was accepted");
+    tampered
+        .transaction_body
+        .transaction_parameters
+        .expiry_height = 1_000_000;
+    assert!(
+        !accepted(&storage, &tampered).await,
+        "tampered transaction was accepted"
+    );
 
     // 3. A copy that claims a smaller fee does not balance.
     let mut unbalanced = tx.clone();
     unbalanced.transaction_body.memo = None;
-    assert!(!accepted(&storage, &unbalanced).await, "altered transaction was accepted");
+    assert!(
+        !accepted(&storage, &unbalanced).await,
+        "altered transaction was accepted"
+    );
 
-    assert!(accepted(&storage, &tx).await, "honest transaction was refused");
+    assert!(
+        accepted(&storage, &tx).await,
+        "honest transaction was refused"
+    );
     for nullifier in tx.spent_nullifiers() {
-        assert!(storage.latest_snapshot().spend_info(nullifier).await?.is_none());
+        assert!(storage
+            .latest_snapshot()
+            .spend_info(nullifier)
+            .await?
+            .is_none());
     }
-    test_node.block().with_data(vec![tx.encode_to_vec()]).execute().await?;
+    test_node
+        .block()
+        .with_data(vec![tx.encode_to_vec()])
+        .execute()
+        .await?;
     for nullifier in tx.spent_nullifiers() {
-        assert!(storage.latest_snapshot().spend_info(nullifier).await?.is_some());
+        assert!(storage
+            .latest_snapshot()
+            .spend_info(nullifier)
+            .await?
+            .is_some());
     }
 
     sync(&mut alice, &storage).await?;
     sync(&mut bob, &storage).await?;
     assert_eq!(bob.balance_of(staking), u128::from(payment));
-    assert_eq!(alice.balance_of(staking), alice_start - u128::from(payment) - fee);
+    assert_eq!(
+        alice.balance_of(staking),
+        alice_start - u128::from(payment) - fee
+    );
 
     // 4. The same transaction a second time is a double spend.
     assert!(!accepted(&storage, &tx).await, "double spend was accepted");
@@ -153,13 +183,20 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
         .send(
             &mut OsRng,
             &alice_key.address(),
-            Value { amount: 100u64.into(), asset_id: staking },
+            Value {
+                amount: 100u64.into(),
+                asset_id: staking,
+            },
             None,
         )
         .map_err(|e| anyhow!("planning Bob's payment: {e:?}"))?
         .prove()?;
     let bob_fee = u128::from(tx.transaction_body.transaction_parameters.fee.amount());
-    test_node.block().with_data(vec![tx.encode_to_vec()]).execute().await?;
+    test_node
+        .block()
+        .with_data(vec![tx.encode_to_vec()])
+        .execute()
+        .await?;
     sync(&mut alice, &storage).await?;
     sync(&mut bob, &storage).await?;
     assert_eq!(bob.balance_of(staking), 150 - bob_fee);
@@ -186,10 +223,17 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
         .map_err(|e| anyhow!("planning the delegation: {e:?}"))?
         .prove()?;
     assert!(accepted(&storage, &tx).await, "delegation was refused");
-    test_node.block().with_data(vec![tx.encode_to_vec()]).execute().await?;
+    test_node
+        .block()
+        .with_data(vec![tx.encode_to_vec()])
+        .execute()
+        .await?;
     sync(&mut alice, &storage).await?;
     let delegation_asset = DelegationToken::from(&identity_key).id();
-    assert!(alice.balance_of(delegation_asset) > 0, "no delegation tokens arrived");
+    assert!(
+        alice.balance_of(delegation_asset) > 0,
+        "no delegation tokens arrived"
+    );
 
     drop(test_node);
     drop(storage);

@@ -16,7 +16,10 @@ pub fn parse_value(text: &str) -> anyhow::Result<Value> {
             .parse_value(text)
             .with_context(|| format!("'{text}' is not a valid amount"))?;
         // `parse_value` already returns the amount in base units.
-        return Ok(Value { amount, asset_id: unit.id() });
+        return Ok(Value {
+            amount,
+            asset_id: unit.id(),
+        });
     }
     text.parse::<Value>()
         .with_context(|| format!("'{text}' is not a valid amount"))
@@ -50,7 +53,10 @@ mod tests {
         // The same amount, written with the display and the base denomination.
         assert_eq!(parse_value(&format!("2{unit}")).expect("parse"), value);
         let base = STAKING_TOKEN_DENOM.base_denom().denom;
-        assert_eq!(parse_value(&format!("{}{base}", value.amount)).expect("parse"), value);
+        assert_eq!(
+            parse_value(&format!("{}{base}", value.amount)).expect("parse"),
+            value
+        );
 
         let half = parse_value("0.5").expect("parse");
         assert_eq!(half.amount * 2u64.into(), one);

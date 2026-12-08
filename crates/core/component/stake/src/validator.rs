@@ -271,8 +271,7 @@ impl TryFrom<pb::Validator> for Validator {
             anyhow::bail!("validator description must be less than 280 bytes");
         }
 
-        let identity_verification_key =
-            VerificationKey::from_bytes(&v.identity_verification_key)?;
+        let identity_verification_key = VerificationKey::from_bytes(&v.identity_verification_key)?;
         let identity_key: IdentityKey = v
             .identity_key
             .ok_or_else(|| anyhow::anyhow!("missing identity key"))?

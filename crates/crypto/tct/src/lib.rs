@@ -67,7 +67,9 @@ impl DomainType for StateCommitment {
 
 impl From<StateCommitment> for pb::StateCommitment {
     fn from(commitment: StateCommitment) -> Self {
-        pb::StateCommitment { inner: commitment.to_bytes().to_vec() }
+        pb::StateCommitment {
+            inner: commitment.to_bytes().to_vec(),
+        }
     }
 }
 
@@ -129,7 +131,9 @@ impl DomainType for Root {
 
 impl From<Root> for pb::MerkleRoot {
     fn from(root: Root) -> Self {
-        pb::MerkleRoot { inner: root.to_bytes().to_vec() }
+        pb::MerkleRoot {
+            inner: root.to_bytes().to_vec(),
+        }
     }
 }
 
@@ -151,7 +155,9 @@ pub mod builder {
 }
 
 /// The position of a commitment: `epoch || block || commitment`, 16 bits each.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 pub struct Position(u64);
 
 impl Position {
@@ -204,7 +210,11 @@ impl Proof {
 
     /// The root this path leads to.
     pub fn root(&self) -> Root {
-        Root(inner::root_from_path(self.commitment.0, self.position.0, &self.path()))
+        Root(inner::root_from_path(
+            self.commitment.0,
+            self.position.0,
+            &self.path(),
+        ))
     }
 
     pub fn verify(&self, root: Root) -> anyhow::Result<()> {
@@ -235,7 +245,9 @@ impl Tree {
         witness: Witness,
         commitment: StateCommitment,
     ) -> Result<Position, InsertError> {
-        Ok(Position(self.0.insert(commitment.0, witness == Witness::Keep)?))
+        Ok(Position(
+            self.0.insert(commitment.0, witness == Witness::Keep)?,
+        ))
     }
 
     /// Ends the current block and returns its root.
@@ -311,7 +323,10 @@ mod tests {
         tree.insert(Witness::Forget, a).unwrap();
         tree.end_epoch().unwrap();
 
-        assert_eq!((position.epoch(), position.block(), position.commitment()), (0, 0, 1));
+        assert_eq!(
+            (position.epoch(), position.block(), position.commitment()),
+            (0, 0, 1)
+        );
         let proof = tree.witness(position).unwrap();
         proof.verify(tree.root()).unwrap();
         assert_eq!(proof.commitment(), b);

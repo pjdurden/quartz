@@ -34,11 +34,17 @@ impl MemoPlaintext {
             "memo text is {} bytes; the limit is {MAX_MEMO_TEXT_LEN}",
             text.len()
         );
-        Ok(Self { return_address, text })
+        Ok(Self {
+            return_address,
+            text,
+        })
     }
 
     pub fn blank_memo(return_address: Address) -> Self {
-        Self { return_address, text: String::new() }
+        Self {
+            return_address,
+            text: String::new(),
+        }
     }
 
     pub fn return_address(&self) -> Address {
@@ -86,7 +92,9 @@ impl TryFrom<pbt::MemoCiphertext> for MemoCiphertext {
 
 impl From<MemoCiphertext> for pbt::MemoCiphertext {
     fn from(msg: MemoCiphertext) -> Self {
-        pbt::MemoCiphertext { inner: msg.0.into() }
+        pbt::MemoCiphertext {
+            inner: msg.0.into(),
+        }
     }
 }
 

@@ -67,7 +67,10 @@ impl TransferBody {
     /// The transfer's contribution to the public balance of its transaction:
     /// value leaving the pool is provided, value entering it is required.
     pub fn balance(&self) -> Balance {
-        let value = |amount: u64| Value { amount: amount.into(), asset_id: self.asset_id };
+        let value = |amount: u64| Value {
+            amount: amount.into(),
+            asset_id: self.asset_id,
+        };
         Balance::from(value(self.pub_out)) - Balance::from(value(self.pub_in))
     }
 
@@ -114,7 +117,11 @@ impl From<TransferBody> for pb::TransferBody {
     fn from(body: TransferBody) -> Self {
         Self {
             anchor: body.anchor.to_bytes().to_vec(),
-            nullifiers: body.nullifiers.iter().map(|n| n.to_bytes().to_vec()).collect(),
+            nullifiers: body
+                .nullifiers
+                .iter()
+                .map(|n| n.to_bytes().to_vec())
+                .collect(),
             outputs: body
                 .outputs
                 .iter()
@@ -226,7 +233,11 @@ pub struct SpendAuthority {
 impl SpendAuthority {
     pub fn from_spend_key(sk: &quartz_crypto::SpendKey) -> Self {
         let fvk = sk.full_viewing_key();
-        Self { ask: sk.ask(), nk: fvk.nk, ovk: fvk.ovk }
+        Self {
+            ask: sk.ask(),
+            nk: fvk.nk,
+            ovk: fvk.ovk,
+        }
     }
 }
 
@@ -306,7 +317,11 @@ impl UnprovenTransfer {
                 &recipient.address,
                 &authority.ovk,
                 commitment,
-                NotePlaintext { value: witness.value, rseed: witness.rseed, memo_key },
+                NotePlaintext {
+                    value: witness.value,
+                    rseed: witness.rseed,
+                    memo_key,
+                },
             );
             output_witnesses.push(witness);
             outputs.push(TransferOutput {
@@ -348,14 +363,20 @@ impl UnprovenTransfer {
 
     /// The transfer with an empty proof, for computing effect hashes.
     pub fn unproven(&self) -> Transfer {
-        Transfer { body: self.body.clone(), proof: TransferProof(Vec::new()) }
+        Transfer {
+            body: self.body.clone(),
+            proof: TransferProof(Vec::new()),
+        }
     }
 
     /// Proves the transfer for a transaction with the given effect hash.
     pub fn prove(self, effect_hash: &EffectHash) -> anyhow::Result<Transfer> {
         let public = self.body.public(effect_hash.binding());
         let proof = proof::prove(&public, &self.witness).map_err(|e| anyhow!("{e}"))?;
-        Ok(Transfer { body: self.body, proof })
+        Ok(Transfer {
+            body: self.body,
+            proof,
+        })
     }
 }
 
@@ -372,11 +393,16 @@ mod tests {
         let recipient = quartz_crypto::SpendKey::new([2; 32], 0);
         let authority = SpendAuthority::from_spend_key(&sender);
         let asset_id = *STAKING_TOKEN_ASSET_ID;
-        let value = |amount: u64| Value { amount: amount.into(), asset_id };
+        let value = |amount: u64| Value {
+            amount: amount.into(),
+            asset_id,
+        };
 
         let note = Note::generate(&mut OsRng, sender.address().owner, value(1_000)).expect("note");
         let mut tree = tct::Tree::new();
-        let position = tree.insert(tct::Witness::Keep, note.commit()).expect("insert");
+        let position = tree
+            .insert(tct::Witness::Keep, note.commit())
+            .expect("insert");
         tree.end_block().expect("end block");
 
         let unproven = UnprovenTransfer::new(
@@ -384,17 +410,29 @@ mod tests {
             &authority,
             asset_id,
             tree.root(),
-            &[TransferInput { note, proof: tree.witness(position).expect("witness") }],
+            &[TransferInput {
+                note,
+                proof: tree.witness(position).expect("witness"),
+            }],
             &[
-                TransferRecipient { address: recipient.address(), amount: 700 },
-                TransferRecipient { address: sender.address(), amount: 290 },
+                TransferRecipient {
+                    address: recipient.address(),
+                    amount: 700,
+                },
+                TransferRecipient {
+                    address: sender.address(),
+                    amount: 290,
+                },
             ],
             0,
             10,
             [7; 32],
         )
         .expect("build");
-        assert_eq!(unproven.body.nullifiers[0], note.nullifier(authority.nk, position));
+        assert_eq!(
+            unproven.body.nullifiers[0],
+            note.nullifier(authority.nk, position)
+        );
 
         let effect_hash = EffectHash([3; 64]);
         let transfer = unproven.prove(&effect_hash).expect("prove");
@@ -442,7 +480,10 @@ mod tests {
             *STAKING_TOKEN_ASSET_ID,
             tct::Tree::new().root(),
             &[],
-            &[TransferRecipient { address: sender.address(), amount: 5 }],
+            &[TransferRecipient {
+                address: sender.address(),
+                amount: 5,
+            }],
             0,
             0,
             [0; 32],

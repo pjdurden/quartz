@@ -16,6 +16,6 @@ pub mod transfer;
 
 pub use note::{Note, NotePayload};
 pub use transfer::{
-    SpendAuthority,
-    Transfer, TransferBody, TransferInput, TransferOutput, TransferRecipient, UnprovenTransfer,
+    SpendAuthority, Transfer, TransferBody, TransferInput, TransferOutput, TransferRecipient,
+    UnprovenTransfer,
 };

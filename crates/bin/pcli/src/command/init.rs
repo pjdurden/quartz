@@ -79,7 +79,12 @@ impl InitCmd {
             .with_context(|| format!("could not create {}", home.display()))?;
         let path = home.join(CONFIG_FILE);
         let view_only = spend_key.is_none();
-        PcliConfig { grpc_url: grpc_url.clone(), full_viewing_key, spend_key }.create(&path)?;
+        PcliConfig {
+            grpc_url: grpc_url.clone(),
+            full_viewing_key,
+            spend_key,
+        }
+        .create(&path)?;
 
         if let Some(phrase) = new_phrase {
             println!("Your new seed phrase is:\n\n  {phrase}\n");

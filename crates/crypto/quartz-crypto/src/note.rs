@@ -46,7 +46,12 @@ impl Note {
 
 pub fn commitment(owner: Digest, asset: Digest, value: u64, rseed: Digest) -> Digest {
     let a = hash(tag::NOTE_A, 0, owner, asset);
-    let b = hash(tag::NOTE_B, 0, rseed, Digest::from_limbs(&value_limbs(value)));
+    let b = hash(
+        tag::NOTE_B,
+        0,
+        rseed,
+        Digest::from_limbs(&value_limbs(value)),
+    );
     hash(tag::COMMIT, 0, a, b)
 }
 

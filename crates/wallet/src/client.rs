@@ -13,9 +13,7 @@ use penumbra_sdk_compact_block::CompactBlock;
 use penumbra_sdk_fee::GasPrices;
 use penumbra_sdk_proto::{
     core::{
-        app::v1::{
-            self as pb_app, query_service_client::QueryServiceClient as AppClient,
-        },
+        app::v1::{self as pb_app, query_service_client::QueryServiceClient as AppClient},
         component::{
             compact_block::v1::{
                 query_service_client::QueryServiceClient as CompactBlockClient,
@@ -165,7 +163,11 @@ impl NodeClient {
             .into_inner();
         let mut validators = Vec::new();
         while let Some(response) = stream.next().await {
-            validators.push(response.context("the validator list was cut short")?.try_into()?);
+            validators.push(
+                response
+                    .context("the validator list was cut short")?
+                    .try_into()?,
+            );
         }
         Ok(validators)
     }
@@ -176,7 +178,9 @@ impl NodeClient {
         identity_key: IdentityKey,
     ) -> anyhow::Result<Option<validator::Info>> {
         let response = StakeClient::new(self.channel.clone())
-            .get_validator_info(GetValidatorInfoRequest { identity_key: Some(identity_key.into()) })
+            .get_validator_info(GetValidatorInfoRequest {
+                identity_key: Some(identity_key.into()),
+            })
             .await;
         match response {
             Ok(response) => Ok(Some(
@@ -187,7 +191,9 @@ impl NodeClient {
                     .try_into()?,
             )),
             Err(status) if status.code() == tonic::Code::NotFound => Ok(None),
-            Err(status) => Err(anyhow!("could not fetch validator {identity_key}: {status}")),
+            Err(status) => Err(anyhow!(
+                "could not fetch validator {identity_key}: {status}"
+            )),
         }
     }
 
@@ -197,7 +203,9 @@ impl NodeClient {
         identity_key: IdentityKey,
     ) -> anyhow::Result<validator::Status> {
         StakeClient::new(self.channel.clone())
-            .validator_status(ValidatorStatusRequest { identity_key: Some(identity_key.into()) })
+            .validator_status(ValidatorStatusRequest {
+                identity_key: Some(identity_key.into()),
+            })
             .await
             .with_context(|| format!("could not fetch the status of validator {identity_key}"))?
             .into_inner()
@@ -230,7 +238,9 @@ impl NodeClient {
     /// The registered name of an asset, or `None` if the chain has none.
     pub async fn asset_metadata(&self, id: asset::Id) -> anyhow::Result<Option<asset::Metadata>> {
         ShieldedPoolClient::new(self.channel.clone())
-            .asset_metadata_by_id(AssetMetadataByIdRequest { asset_id: Some(id.into()) })
+            .asset_metadata_by_id(AssetMetadataByIdRequest {
+                asset_id: Some(id.into()),
+            })
             .await
             .context("could not fetch asset metadata")?
             .into_inner()
@@ -243,7 +253,9 @@ impl NodeClient {
     pub async fn transactions_by_height(&self, height: u64) -> anyhow::Result<Vec<Transaction>> {
         AppClient::new(self.channel.clone())
             .max_decoding_message_size(MAX_MESSAGE_SIZE)
-            .transactions_by_height(pb_app::TransactionsByHeightRequest { block_height: height })
+            .transactions_by_height(pb_app::TransactionsByHeightRequest {
+                block_height: height,
+            })
             .await
             .with_context(|| format!("could not fetch the transactions of block {height}"))?
             .into_inner()
@@ -261,7 +273,10 @@ impl NodeClient {
     ) -> anyhow::Result<Option<IncludedTransaction>> {
         let response = TendermintClient::new(self.channel.clone())
             .max_decoding_message_size(MAX_MESSAGE_SIZE)
-            .get_tx(GetTxRequest { hash: id.0.to_vec(), prove: false })
+            .get_tx(GetTxRequest {
+                hash: id.0.to_vec(),
+                prove: false,
+            })
             .await;
         match response {
             Ok(response) => {
@@ -369,12 +384,12 @@ impl NodeClient {
                     .and_then(|tx| tx.memo());
                 // Our own change notes carry the memo key too, so memos we
                 // sent show up next to the change they came with.
-                let record = memo.and_then(|memo| memo.decrypt(memo_key).ok()).map(|plaintext| {
-                    MemoRecord {
+                let record = memo
+                    .and_then(|memo| memo.decrypt(memo_key).ok())
+                    .map(|plaintext| MemoRecord {
                         return_address: plaintext.return_address(),
                         text: plaintext.text().to_string(),
-                    }
-                });
+                    });
                 count += usize::from(record.is_some());
                 state.set_memo(commitment, record);
             }

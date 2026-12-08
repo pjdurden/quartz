@@ -202,7 +202,11 @@ impl TryFrom<pbt::TransactionBody> for TransactionBody {
             .ok_or_else(|| anyhow::anyhow!("transaction body missing transaction parameters"))?
             .try_into()
             .context("transaction parameters malformed")?;
-        Ok(TransactionBody { actions, transaction_parameters, memo })
+        Ok(TransactionBody {
+            actions,
+            transaction_parameters,
+            memo,
+        })
     }
 }
 

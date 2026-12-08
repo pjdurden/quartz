@@ -22,7 +22,11 @@ pub struct PcliConfig {
     #[serde(with = "as_string")]
     pub full_viewing_key: FullViewingKey,
     /// The key that can spend, absent for a view-only wallet.
-    #[serde(default, with = "as_optional_string", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        with = "as_optional_string",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub spend_key: Option<SpendKey>,
 }
 
@@ -49,7 +53,8 @@ impl PcliConfig {
     /// Writes a new configuration file. Fails if one already exists, so that
     /// keys are never overwritten by accident.
     pub fn create(&self, path: &Path) -> anyhow::Result<()> {
-        let contents = toml::to_string_pretty(self).context("could not encode the configuration")?;
+        let contents =
+            toml::to_string_pretty(self).context("could not encode the configuration")?;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -89,7 +94,9 @@ mod as_string {
         T::Err: Display,
         D: Deserializer<'de>,
     {
-        String::deserialize(d)?.parse().map_err(serde::de::Error::custom)
+        String::deserialize(d)?
+            .parse()
+            .map_err(serde::de::Error::custom)
     }
 }
 
@@ -99,7 +106,10 @@ mod as_optional_string {
 
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<T: Display, S: Serializer>(value: &Option<T>, s: S) -> Result<S::Ok, S::Error> {
+    pub fn serialize<T: Display, S: Serializer>(
+        value: &Option<T>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
         match value {
             Some(value) => s.collect_str(value),
             None => s.serialize_none(),
@@ -139,19 +149,30 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&path).expect("metadata").permissions().mode();
+            let mode = std::fs::metadata(&path)
+                .expect("metadata")
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
 
         // View-only: no spend key in the file at all.
-        let view_only = PcliConfig { spend_key: None, ..config.clone() };
+        let view_only = PcliConfig {
+            spend_key: None,
+            ..config.clone()
+        };
         let path = dir.path().join("view-only.toml");
         view_only.create(&path).expect("create");
-        assert!(!std::fs::read_to_string(&path).expect("read").contains("spend_key"));
+        assert!(!std::fs::read_to_string(&path)
+            .expect("read")
+            .contains("spend_key"));
         assert_eq!(PcliConfig::load(&path).expect("load"), view_only);
 
         // Mismatched keys are refused.
-        let mismatched = PcliConfig { spend_key: Some(SpendKey::new([4; 32], 0)), ..config };
+        let mismatched = PcliConfig {
+            spend_key: Some(SpendKey::new([4; 32], 0)),
+            ..config
+        };
         let path = dir.path().join("mismatched.toml");
         mismatched.create(&path).expect("create");
         assert!(PcliConfig::load(&path).is_err());

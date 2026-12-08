@@ -3,10 +3,10 @@ use async_trait::async_trait;
 use cnidarium::StateWrite;
 use penumbra_sdk_sct::component::clock::EpochRead;
 
+use crate::component::action_handler::ActionHandler;
 use crate::component::validator_handler::ValidatorDataRead;
 use crate::component::SlashingData;
 use crate::UndelegateClaim;
-use crate::component::action_handler::ActionHandler;
 
 #[async_trait]
 impl ActionHandler for UndelegateClaim {

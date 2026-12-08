@@ -61,7 +61,12 @@ impl TxCmd {
         app.sync().await?;
 
         match self {
-            TxCmd::Send { amount, to, to_file, memo } => {
+            TxCmd::Send {
+                amount,
+                to,
+                to_file,
+                memo,
+            } => {
                 let value = parse_value(amount)?;
                 let to = match (to, to_file) {
                     (Some(to), _) => to.clone(),
@@ -104,8 +109,10 @@ impl TxCmd {
                     "only the staking token ({}) can be delegated",
                     STAKING_TOKEN_DENOM.default_unit()
                 );
-                let validator: IdentityKey =
-                    to.trim().parse().context("that is not a valid validator identity key")?;
+                let validator: IdentityKey = to
+                    .trim()
+                    .parse()
+                    .context("that is not a valid validator identity key")?;
                 let node = app.node().await?;
                 let rate_data = node.validator_rate(validator).await?;
                 let epoch = node.epoch_by_height(app.state()?.next_height()).await?;
@@ -114,7 +121,8 @@ impl TxCmd {
                     .await?;
                 // So the new tokens are shown by name from now on.
                 let token = DelegationToken::new(validator);
-                app.state()?.register_denom(&token.denom().base_denom().denom);
+                app.state()?
+                    .register_denom(&token.denom().base_denom().denom);
                 app.submit(plan).await?;
             }
             TxCmd::Undelegate { amount, from } => {
@@ -128,7 +136,8 @@ impl TxCmd {
                     })
                     .await?;
                 let token = UnbondingToken::new(validator, epoch.start_height);
-                app.state()?.register_denom(&token.denom().base_denom().denom);
+                app.state()?
+                    .register_denom(&token.denom().base_denom().denom);
                 app.submit(plan).await?;
                 println!(
                     "The stake is now unbonding. Run `pcli tx undelegate-claim` once the \
@@ -151,7 +160,11 @@ fn resolve_undelegation(
     let cache = state.asset_cache();
     let from: Option<IdentityKey> = from
         .as_ref()
-        .map(|text| text.trim().parse().context("that is not a valid validator identity key"))
+        .map(|text| {
+            text.trim()
+                .parse()
+                .context("that is not a valid validator identity key")
+        })
         .transpose()?;
 
     if !is_bare_number(amount) {
@@ -233,7 +246,11 @@ async fn claim_all(app: &mut App) -> anyhow::Result<()> {
         loop {
             let (next_height, held, cache) = {
                 let state = app.state()?;
-                (state.next_height(), state.balance_of(token.id()), state.asset_cache())
+                (
+                    state.next_height(),
+                    state.balance_of(token.id()),
+                    state.asset_cache(),
+                )
             };
             if held == 0 {
                 break;
@@ -247,12 +264,17 @@ async fn claim_all(app: &mut App) -> anyhow::Result<()> {
             let delay_end = start_height.saturating_add(unbonding_delay);
             let claimable_at = match node.validator_status(validator).await?.bonding_state {
                 BondingState::Bonded => delay_end,
-                BondingState::Unbonding { unbonds_at_height } if unbonds_at_height > start_height => {
+                BondingState::Unbonding { unbonds_at_height }
+                    if unbonds_at_height > start_height =>
+                {
                     unbonds_at_height.min(delay_end)
                 }
                 BondingState::Unbonding { .. } | BondingState::Unbonded => next_height,
             };
-            let value = Value { amount: held.into(), asset_id: token.id() };
+            let value = Value {
+                amount: held.into(),
+                asset_id: token.id(),
+            };
             if claimable_at > next_height {
                 println!(
                     "{} can be claimed from block {claimable_at} ({} blocks from now).",

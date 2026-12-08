@@ -113,7 +113,10 @@ mod tests {
         let note = Note::generate(
             &mut OsRng,
             sender.address().owner,
-            Value { amount: 1_000u64.into(), asset_id },
+            Value {
+                amount: 1_000u64.into(),
+                asset_id,
+            },
         )?;
         let mut tree = tct::Tree::new();
         let position = tree.insert(tct::Witness::Keep, note.commit())?;
@@ -122,8 +125,14 @@ mod tests {
             &authority,
             asset_id,
             tree.root(),
-            &[TransferInput { note, proof: tree.witness(position).expect("witness") }],
-            &[TransferRecipient { address: sender.address(), amount: 1_000 - pub_out }],
+            &[TransferInput {
+                note,
+                proof: tree.witness(position).expect("witness"),
+            }],
+            &[TransferRecipient {
+                address: sender.address(),
+                amount: 1_000 - pub_out,
+            }],
             0,
             pub_out,
             [7; 32],
@@ -153,9 +162,14 @@ mod tests {
 
         // Changing anything the effect hash covers invalidates the proofs.
         let mut tampered = tx.clone();
-        tampered.transaction_body.transaction_parameters.expiry_height = 5;
+        tampered
+            .transaction_body
+            .transaction_parameters
+            .expiry_height = 5;
         let effect_hash = tampered.effect_hash();
-        assert!(tampered.transfers().all(|t| t.verify(&effect_hash).is_err()));
+        assert!(tampered
+            .transfers()
+            .all(|t| t.verify(&effect_hash).is_err()));
     }
 
     #[test]

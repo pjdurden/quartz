@@ -18,7 +18,13 @@ async fn test_persistent_identity_by_ck() -> anyhow::Result<()> {
     let mut state = StateDelta::new(storage.latest_snapshot());
 
     let rng = OsRng;
-    let persistent_identity = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
+    let persistent_identity = IdentityKey(
+        rand_core::RngCore::next_u64(&mut OsRng)
+            .to_le_bytes()
+            .repeat(4)
+            .try_into()
+            .expect("32 bytes"),
+    );
 
     let _ = rng;
     let consensus_key = || {

@@ -12,7 +12,6 @@ use tracing::instrument;
 
 use super::AssetRegistryRead;
 
-
 // TODO: Hide this and only expose a Router?
 pub struct Server {
     storage: Storage,

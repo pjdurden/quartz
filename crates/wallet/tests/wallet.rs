@@ -29,7 +29,10 @@ use rand_core::OsRng;
 const CHAIN_ID: &str = "quartz-test";
 
 fn staking(amount: u64) -> Value {
-    Value { amount: amount.into(), asset_id: *STAKING_TOKEN_ASSET_ID }
+    Value {
+        amount: amount.into(),
+        asset_id: *STAKING_TOKEN_ASSET_ID,
+    }
 }
 
 fn gas_prices() -> GasPrices {
@@ -79,9 +82,17 @@ impl Chain {
             address.inner(),
             &[0u8; 32],
             commitment.0,
-            NotePlaintext { value: note.amount(), rseed: note.rseed(), memo_key: [0u8; 32] },
+            NotePlaintext {
+                value: note.amount(),
+                rseed: note.rseed(),
+                memo_key: [0u8; 32],
+            },
         );
-        NotePayload { note_commitment: commitment, ciphertext, asset_id: value.asset_id }
+        NotePayload {
+            note_commitment: commitment,
+            ciphertext,
+            asset_id: value.asset_id,
+        }
     }
 
     /// Checks a transaction the way a node does.
@@ -97,7 +108,10 @@ impl Chain {
         let effect_hash = tx.effect_hash();
         for transfer in tx.transfers() {
             transfer.verify(&effect_hash)?;
-            anyhow::ensure!(self.anchors.contains(&transfer.body.anchor), "unknown anchor");
+            anyhow::ensure!(
+                self.anchors.contains(&transfer.body.anchor),
+                "unknown anchor"
+            );
             anyhow::ensure!(transfer.body.pub_in == 0 || transfer.body.pub_out == 0);
         }
         let mut seen = BTreeSet::new();
@@ -125,13 +139,20 @@ impl Chain {
             let source = if height == 0 {
                 CommitmentSource::Genesis
             } else {
-                CommitmentSource::FundingStreamReward { epoch_index: self.epoch_index }
+                CommitmentSource::FundingStreamReward {
+                    epoch_index: self.epoch_index,
+                }
             };
             state_payloads.push((Self::mint(address, *value), source).into());
         }
         for tx in txs {
             self.check(tx).expect("transaction is valid");
-            self.fees += tx.transaction_body.transaction_parameters.fee.amount().value();
+            self.fees += tx
+                .transaction_body
+                .transaction_parameters
+                .fee
+                .amount()
+                .value();
             for nullifier in tx.spent_nullifiers() {
                 self.spent.insert(nullifier);
                 nullifiers.push(nullifier);
@@ -173,7 +194,10 @@ impl Chain {
 
     fn epoch(&self) -> Epoch {
         // Good enough for the tests, which only read the index.
-        Epoch { index: self.epoch_index, start_height: 0 }
+        Epoch {
+            index: self.epoch_index,
+            start_height: 0,
+        }
     }
 }
 
@@ -199,7 +223,12 @@ impl Wallet {
         // The block goes through its wire encoding, as it would from a node.
         let block = CompactBlock::decode(block.encode_to_vec().as_slice()).expect("decode");
         self.state.scan_block(&block).expect("scan");
-        assert_eq!(self.state.anchor(), chain.tree.root(), "tree root at height {}", block.height);
+        assert_eq!(
+            self.state.anchor(),
+            chain.tree.root(),
+            "tree root at height {}",
+            block.height
+        );
         assert_eq!(self.state.next_height(), chain.next_height);
     }
 
@@ -244,7 +273,12 @@ fn genesis_notes_are_found() {
     );
     // Every unspent note can be witnessed against the current anchor.
     for record in alice.state.unspent_notes() {
-        alice.state.witness(record).expect("witness").verify(alice.state.anchor()).expect("path");
+        alice
+            .state
+            .witness(record)
+            .expect("witness")
+            .verify(alice.state.anchor())
+            .expect("path");
         assert_eq!(record.source, CommitmentSource::Genesis);
     }
     // Blocks must come in order.
@@ -267,7 +301,12 @@ fn send_moves_funds_between_wallets() {
     }
     let plan = alice
         .planner()
-        .send(&mut OsRng, &bob.address(), staking(1_234_567), Some("for lunch".into()))
+        .send(
+            &mut OsRng,
+            &bob.address(),
+            staking(1_234_567),
+            Some("for lunch".into()),
+        )
         .expect("plan");
     let fee = plan.transaction_parameters.fee.amount().value();
     assert!(fee > 0);
@@ -278,18 +317,31 @@ fn send_moves_funds_between_wallets() {
     let block = chain.block_with(std::slice::from_ref(&tx), &[], true);
     alice.scan(&chain, &block);
     bob.scan(&chain, &block);
-    assert_eq!(alice.state.epoch(), Epoch { index: 1, start_height: 5 });
+    assert_eq!(
+        alice.state.epoch(),
+        Epoch {
+            index: 1,
+            start_height: 5
+        }
+    );
 
     assert_eq!(bob.balance(), 1_234_567);
     assert_eq!(alice.balance(), 10_000_000 - 1_234_567 - fee);
     assert_eq!(chain.fees, fee);
     // Alice's original note is spent, and she holds one change note.
-    assert_eq!(alice.state.notes().iter().filter(|n| n.is_spent()).count(), 1);
+    assert_eq!(
+        alice.state.notes().iter().filter(|n| n.is_spent()).count(),
+        1
+    );
     assert_eq!(alice.state.unspent_notes().count(), 1);
 
     // Bob can read the memo with the key that came with his note.
     let received = bob.state.unspent_notes().next().expect("note");
-    let memo = tx.memo().expect("memo").decrypt(received.memo_key).expect("decrypt");
+    let memo = tx
+        .memo()
+        .expect("memo")
+        .decrypt(received.memo_key)
+        .expect("decrypt");
     assert_eq!(memo.text(), "for lunch");
     assert_eq!(memo.return_address(), alice.address());
 
@@ -314,7 +366,10 @@ fn send_moves_funds_between_wallets() {
     bob.scan(&chain, &block);
 
     assert_eq!(bob.balance(), 1_234_567 - 200_000 - back_fee + 1);
-    assert_eq!(alice.balance(), 10_000_000 - 1_234_567 - fee + 200_000 - 1 - fee);
+    assert_eq!(
+        alice.balance(),
+        10_000_000 - 1_234_567 - fee + 200_000 - 1 - fee
+    );
     // Nothing was created or destroyed.
     assert_eq!(alice.balance() + bob.balance() + chain.fees, 10_000_000);
 }
@@ -356,7 +411,12 @@ fn roots_match_through_empty_blocks_and_epochs() {
         alice.scan(&chain, &block);
         assert_eq!(alice.balance(), expected, "after block {i}");
         for record in alice.state.unspent_notes() {
-            alice.state.witness(record).expect("witness").verify(chain.tree.root()).expect("path");
+            alice
+                .state
+                .witness(record)
+                .expect("witness")
+                .verify(chain.tree.root())
+                .expect("path");
         }
     }
     assert_eq!(alice.state.epoch().index, 4);
@@ -366,7 +426,9 @@ fn roots_match_through_empty_blocks_and_epochs() {
     // tree as ending the block, which is what `scan_block` does.
     let mut by_root = alice.state.tree().clone();
     let mut plain = alice.state.tree().clone();
-    by_root.insert_block(tct::Root::empty_block()).expect("insert block");
+    by_root
+        .insert_block(tct::Root::empty_block())
+        .expect("insert block");
     plain.end_block().expect("end block");
     assert_eq!(by_root.root(), plain.root());
     assert_eq!(by_root.position(), plain.position());
@@ -376,8 +438,10 @@ fn roots_match_through_empty_blocks_and_epochs() {
 fn state_survives_save_and_load() {
     let mut alice = Wallet::new(1);
     let bob = Wallet::new(2);
-    let (mut chain, genesis) =
-        Chain::genesis(&[(alice.address(), staking(5_000_000)), (alice.address(), staking(6_000_000))]);
+    let (mut chain, genesis) = Chain::genesis(&[
+        (alice.address(), staking(5_000_000)),
+        (alice.address(), staking(6_000_000)),
+    ]);
     alice.scan(&chain, &genesis);
     let block = chain.block_with(&[], &[], true);
     alice.scan(&chain, &block);
@@ -394,7 +458,10 @@ fn state_survives_save_and_load() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let mode = std::fs::metadata(&path).expect("metadata").permissions().mode();
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
 
@@ -407,7 +474,10 @@ fn state_survives_save_and_load() {
     assert_eq!(loaded.gas_prices(), alice.state.gas_prices());
     assert_eq!(loaded.chain_id(), Some(CHAIN_ID));
     assert_eq!(loaded.full_viewing_key(), alice.state.full_viewing_key());
-    assert_eq!(loaded.to_json().expect("json"), alice.state.to_json().expect("json"));
+    assert_eq!(
+        loaded.to_json().expect("json"),
+        alice.state.to_json().expect("json")
+    );
 
     // The loaded state keeps working: it scans on, spends, and sees the spend.
     alice.state = loaded;
@@ -421,7 +491,12 @@ fn state_survives_save_and_load() {
         .expect("prove");
     // The planner takes the 6M note alone: it covers the amount and the fee.
     assert_eq!(tx.transfers().count(), 1);
-    let fee = tx.transaction_body.transaction_parameters.fee.amount().value();
+    let fee = tx
+        .transaction_body
+        .transaction_parameters
+        .fee
+        .amount()
+        .value();
     let block = chain.block(&[tx]);
     alice.scan(&chain, &block);
     assert_eq!(alice.balance(), 11_000_000 - 5_500_000 - fee);
@@ -436,7 +511,9 @@ fn planner_refuses_what_it_cannot_fund() {
     let mut alice = Wallet::new(1);
     let bob = Wallet::new(2);
     // Ten notes of 1M each.
-    let allocations: Vec<_> = (0..10).map(|_| (alice.address(), staking(1_000_000))).collect();
+    let allocations: Vec<_> = (0..10)
+        .map(|_| (alice.address(), staking(1_000_000)))
+        .collect();
     let (chain, genesis) = Chain::genesis(&allocations);
     alice.scan(&chain, &genesis);
     let planner = alice.planner();
@@ -467,15 +544,30 @@ fn planner_refuses_what_it_cannot_fund() {
     // An asset the wallet does not hold.
     let other = asset::REGISTRY.parse_denom("ucube").expect("denom").id();
     let err = planner
-        .send(&mut OsRng, &bob.address(), Value { amount: 1u64.into(), asset_id: other }, None)
+        .send(
+            &mut OsRng,
+            &bob.address(),
+            Value {
+                amount: 1u64.into(),
+                asset_id: other,
+            },
+            None,
+        )
         .err()
         .expect("refused");
     assert!(matches!(err, PlanError::InsufficientFunds { .. }), "{err}");
 
     // Zero is not a payment, and an overlong memo is refused.
-    assert!(planner.send(&mut OsRng, &bob.address(), staking(0), None).is_err());
     assert!(planner
-        .send(&mut OsRng, &bob.address(), staking(1), Some("x".repeat(1000)))
+        .send(&mut OsRng, &bob.address(), staking(0), None)
+        .is_err());
+    assert!(planner
+        .send(
+            &mut OsRng,
+            &bob.address(),
+            staking(1),
+            Some("x".repeat(1000))
+        )
         .is_err());
 
     // Seven notes' worth works, in four transfers, and the fee reflects that.
@@ -489,8 +581,11 @@ fn planner_refuses_what_it_cannot_fund() {
     );
 
     // A planner needs the spend key of the wallet it plans for.
-    let chain_context =
-        ChainContext { chain_id: CHAIN_ID.into(), gas_prices: gas_prices(), expiry_height: 0 };
+    let chain_context = ChainContext {
+        chain_id: CHAIN_ID.into(),
+        gas_prices: gas_prices(),
+        expiry_height: 0,
+    };
     assert!(Planner::new(&alice.state, &bob.key, chain_context).is_err());
 }
 
@@ -498,7 +593,9 @@ fn planner_refuses_what_it_cannot_fund() {
 fn large_send_uses_several_transfers() {
     let mut alice = Wallet::new(1);
     let mut bob = Wallet::new(2);
-    let allocations: Vec<_> = (0..5).map(|_| (alice.address(), staking(1_000_000))).collect();
+    let allocations: Vec<_> = (0..5)
+        .map(|_| (alice.address(), staking(1_000_000)))
+        .collect();
     let (mut chain, genesis) = Chain::genesis(&allocations);
     alice.scan(&chain, &genesis);
     bob.scan(&chain, &genesis);
@@ -521,10 +618,17 @@ fn large_send_uses_several_transfers() {
 fn sweep_merges_notes() {
     let mut alice = Wallet::new(1);
     let cube = asset::REGISTRY.parse_denom("ucube").expect("denom").id();
-    let mut allocations: Vec<_> =
-        (0..11).map(|i| (alice.address(), staking(1_000_000 + i))).collect();
+    let mut allocations: Vec<_> = (0..11)
+        .map(|i| (alice.address(), staking(1_000_000 + i)))
+        .collect();
     for i in 0..5u64 {
-        allocations.push((alice.address(), Value { amount: (40 + i).into(), asset_id: cube }));
+        allocations.push((
+            alice.address(),
+            Value {
+                amount: (40 + i).into(),
+                asset_id: cube,
+            },
+        ));
     }
     let (mut chain, genesis) = Chain::genesis(&allocations);
     alice.scan(&chain, &genesis);
@@ -541,14 +645,20 @@ fn sweep_merges_notes() {
         rounds += 1;
         assert!(rounds < 10, "sweeping must finish");
         // Every transaction of a round is independent of the others.
-        let txs: Vec<_> = plans.into_iter().map(|p| p.prove().expect("prove")).collect();
+        let txs: Vec<_> = plans
+            .into_iter()
+            .map(|p| p.prove().expect("prove"))
+            .collect();
         for tx in txs {
             let block = chain.block(&[tx]);
             alice.scan(&chain, &block);
         }
     }
 
-    assert_eq!(alice.state.unspent_notes_of(*STAKING_TOKEN_ASSET_ID).len(), 1);
+    assert_eq!(
+        alice.state.unspent_notes_of(*STAKING_TOKEN_ASSET_ID).len(),
+        1
+    );
     assert_eq!(alice.state.unspent_notes_of(cube).len(), 1);
     assert_eq!(alice.state.balance_of(cube), cube_before);
     assert!(chain.fees > 0);
@@ -593,13 +703,18 @@ fn staking_round_trip() {
     assert_eq!(alice.balance(), 50_000_000 - 10_000_000 - fee);
     assert_eq!(alice.state.balance_of(delegation_id), 8_000_000);
     assert_eq!(alice.state.unnamed_assets(), vec![delegation_id]);
-    alice.state.register_denom(&DelegationToken::new(validator).denom().base_denom().denom);
+    alice
+        .state
+        .register_denom(&DelegationToken::new(validator).denom().base_denom().denom);
     assert!(alice.state.unnamed_assets().is_empty());
 
     // Undelegate 3M delegation tokens, in the next epoch.
     let block = chain.block_with(&[], &[], true);
     alice.scan(&chain, &block);
-    let epoch = Epoch { index: 1, start_height: 3 };
+    let epoch = Epoch {
+        index: 1,
+        start_height: 3,
+    };
     assert_eq!(alice.state.epoch(), epoch);
     let plan = alice
         .planner()
@@ -617,7 +732,9 @@ fn staking_round_trip() {
 
     // Undelegating more than is held is refused.
     assert!(matches!(
-        alice.planner().undelegate(&mut OsRng, &rate_data, epoch, 5_000_001u64.into()),
+        alice
+            .planner()
+            .undelegate(&mut OsRng, &rate_data, epoch, 5_000_001u64.into()),
         Err(PlanError::InsufficientFunds { .. })
     ));
 
@@ -625,12 +742,20 @@ fn staking_round_trip() {
     // penalty, and the fee is taken out of them.
     let plan = alice
         .planner()
-        .undelegate_claim(&mut OsRng, validator, epoch.start_height, Penalty::from_percent(10))
+        .undelegate_claim(
+            &mut OsRng,
+            validator,
+            epoch.start_height,
+            Penalty::from_percent(10),
+        )
         .expect("plan");
     let fee3 = plan.transaction_parameters.fee.amount().value();
     let tx = plan.prove().expect("prove");
     assert_eq!(tx.transfers().count(), 2);
-    assert!(matches!(tx.actions().last(), Some(Action::UndelegateClaim(_))));
+    assert!(matches!(
+        tx.actions().last(),
+        Some(Action::UndelegateClaim(_))
+    ));
     let block = chain.block(&[tx]);
     alice.scan(&chain, &block);
     assert_eq!(alice.state.balance_of(unbonding.id()), 0);
@@ -641,7 +766,12 @@ fn staking_round_trip() {
     // Nothing left to claim.
     assert!(alice
         .planner()
-        .undelegate_claim(&mut OsRng, validator, epoch.start_height, Penalty::from_percent(0))
+        .undelegate_claim(
+            &mut OsRng,
+            validator,
+            epoch.start_height,
+            Penalty::from_percent(0)
+        )
         .is_err());
 }
 
@@ -672,7 +802,10 @@ fn validator_definition_is_signed_by_the_wallet() {
     let validator = validator_of(&alice);
     let identity_vk = validator.identity_verification_key.clone();
 
-    let plan = alice.planner().validator_definition(&mut OsRng, validator.clone()).expect("plan");
+    let plan = alice
+        .planner()
+        .validator_definition(&mut OsRng, validator.clone())
+        .expect("plan");
     let fee = plan.transaction_parameters.fee.amount().value();
     let tx = plan.prove().expect("prove");
     let definition = tx.validator_definitions().next().expect("definition");
@@ -685,13 +818,19 @@ fn validator_definition_is_signed_by_the_wallet() {
     assert_eq!(alice.balance(), 50_000_000 - fee);
 
     // A definition for somebody else's validator is refused.
-    let other_vk = Wallet::new(2).key.validator_identity_key().verification_key();
+    let other_vk = Wallet::new(2)
+        .key
+        .validator_identity_key()
+        .verification_key();
     let foreign = Validator {
         identity_key: IdentityKey::from_verification_key(&other_vk),
         identity_verification_key: other_vk,
         ..validator
     };
-    assert!(alice.planner().validator_definition(&mut OsRng, foreign).is_err());
+    assert!(alice
+        .planner()
+        .validator_definition(&mut OsRng, foreign)
+        .is_err());
 }
 
 #[test]
@@ -705,10 +844,16 @@ fn free_gas_still_makes_a_valid_transaction() {
     let planner = Planner::new(
         &alice.state,
         &alice.key,
-        ChainContext { chain_id: CHAIN_ID.into(), gas_prices: GasPrices::zero(), expiry_height: 0 },
+        ChainContext {
+            chain_id: CHAIN_ID.into(),
+            gas_prices: GasPrices::zero(),
+            expiry_height: 0,
+        },
     )
     .expect("planner");
-    let plan = planner.validator_definition(&mut OsRng, validator_of(&alice)).expect("plan");
+    let plan = planner
+        .validator_definition(&mut OsRng, validator_of(&alice))
+        .expect("plan");
     assert_eq!(plan.transaction_parameters.fee.amount().value(), 0);
     let tx = plan.prove().expect("prove");
     assert_eq!(tx.transfers().count(), 1);
@@ -720,7 +865,11 @@ fn free_gas_still_makes_a_valid_transaction() {
     let planner = Planner::new(
         &alice.state,
         &alice.key,
-        ChainContext { chain_id: CHAIN_ID.into(), gas_prices: GasPrices::zero(), expiry_height: 0 },
+        ChainContext {
+            chain_id: CHAIN_ID.into(),
+            gas_prices: GasPrices::zero(),
+            expiry_height: 0,
+        },
     )
     .expect("planner");
     let bob = Wallet::new(2);

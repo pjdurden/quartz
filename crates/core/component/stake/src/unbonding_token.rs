@@ -143,7 +143,13 @@ mod tests {
     fn unbonding_token_denomination_round_trip() {
         use rand_core::OsRng;
 
-        let ik = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
+        let ik = IdentityKey(
+            rand_core::RngCore::next_u64(&mut OsRng)
+                .to_le_bytes()
+                .repeat(4)
+                .try_into()
+                .expect("32 bytes"),
+        );
         let start = 782;
 
         let token = UnbondingToken::new(ik, start);

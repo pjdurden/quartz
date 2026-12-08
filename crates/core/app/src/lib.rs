@@ -3,11 +3,8 @@
 
 use once_cell::sync::Lazy;
 
-pub static SUBSTORE_PREFIXES: Lazy<Vec<String>> = Lazy::new(|| {
-    vec![
-        COMETBFT_SUBSTORE_PREFIX.to_string(),
-    ]
-});
+pub static SUBSTORE_PREFIXES: Lazy<Vec<String>> =
+    Lazy::new(|| vec![COMETBFT_SUBSTORE_PREFIX.to_string()]);
 
 /// The substore prefix used for storing historical CometBFT block data.
 pub static COMETBFT_SUBSTORE_PREFIX: &'static str = "cometbft-data";

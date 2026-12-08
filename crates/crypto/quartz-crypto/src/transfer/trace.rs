@@ -22,15 +22,24 @@ pub fn build(public: &TransferPublic, witness: &TransferWitness) -> RowMajorMatr
     let mut bits: Vec<(usize, usize)> = Vec::new(); // (row, bit index) set to 1
     let mut dummy_rows: Vec<usize> = Vec::new();
     let value_digest = |value: u64| Digest::from_limbs(&value_limbs(value));
-    let value_bits =
-        |row: usize, value: u64| (0..64).filter(move |b| (value >> b) & 1 == 1).map(move |b| (row, b));
+    let value_bits = |row: usize, value: u64| {
+        (0..64)
+            .filter(move |b| (value >> b) & 1 == 1)
+            .map(move |b| (row, b))
+    };
 
     for (input, note) in witness.inputs.iter().enumerate() {
         let base = input * INPUT_ROWS;
         let ak = hash_row(base + IN_AK, tag::AK, 0, note.ask, Digest::ZERO);
         let owner = hash_row(base + IN_OWNER, tag::OWNER, 0, ak, note.nk);
         let a = hash_row(base + IN_NOTE_A, tag::NOTE_A, 0, owner, public.asset);
-        let b = hash_row(base + IN_NOTE_B, tag::NOTE_B, 0, note.rseed, value_digest(note.value));
+        let b = hash_row(
+            base + IN_NOTE_B,
+            tag::NOTE_B,
+            0,
+            note.rseed,
+            value_digest(note.value),
+        );
         bits.extend(value_bits(base + IN_NOTE_B, note.value));
         let cm = hash_row(base + IN_COMMIT, tag::COMMIT, 0, a, b);
 
@@ -62,7 +71,13 @@ pub fn build(public: &TransferPublic, witness: &TransferWitness) -> RowMajorMatr
     for (output, note) in witness.outputs.iter().enumerate() {
         let base = OUTPUT_BASE + output * OUTPUT_ROWS;
         let a = hash_row(base, tag::NOTE_A, 0, note.owner, public.asset);
-        let b = hash_row(base + 1, tag::NOTE_B, 0, note.rseed, value_digest(note.value));
+        let b = hash_row(
+            base + 1,
+            tag::NOTE_B,
+            0,
+            note.rseed,
+            value_digest(note.value),
+        );
         bits.extend(value_bits(base + 1, note.value));
         let _cm = hash_row(base + 2, tag::COMMIT, 0, a, b);
     }
@@ -110,12 +125,12 @@ pub fn build(public: &TransferPublic, witness: &TransferWitness) -> RowMajorMatr
     let mut carry: i64 = 0;
     for limb in 0..3 {
         let lane = |v: u64| ((v >> (16 * limb)) & 0xffff) as i64;
-        let diff = lane(witness.inputs[0].value) + lane(witness.inputs[1].value)
-            + lane(public.pub_in)
-            - lane(witness.outputs[0].value)
-            - lane(witness.outputs[1].value)
-            - lane(public.pub_out)
-            + carry;
+        let diff =
+            lane(witness.inputs[0].value) + lane(witness.inputs[1].value) + lane(public.pub_in)
+                - lane(witness.outputs[0].value)
+                - lane(witness.outputs[1].value)
+                - lane(public.pub_out)
+                + carry;
         carry = diff.div_euclid(1 << 16).clamp(-3, 2);
         let at = last + COL_BITS + 5 * limb;
         for i in 0..carry.max(0) as usize {

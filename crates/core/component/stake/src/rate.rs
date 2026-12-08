@@ -399,7 +399,13 @@ mod tests {
 
     #[test]
     fn slash_rate_by_penalty() {
-        let ik = IdentityKey(rand_core::RngCore::next_u64(&mut OsRng).to_le_bytes().repeat(4).try_into().expect("32 bytes"));
+        let ik = IdentityKey(
+            rand_core::RngCore::next_u64(&mut OsRng)
+                .to_le_bytes()
+                .repeat(4)
+                .try_into()
+                .expect("32 bytes"),
+        );
 
         let rate_data = RateData {
             identity_key: ik,

@@ -3,10 +3,7 @@
 //! for Penumbra.
 use crate::network::config::{get_network_dir, NetworkTendermintConfig, ValidatorKeys};
 use anyhow::{Context, Result};
-use penumbra_sdk_app::{
-    app::MAX_BLOCK_TXS_PAYLOAD_BYTES,
-    params::AppParameters,
-};
+use penumbra_sdk_app::{app::MAX_BLOCK_TXS_PAYLOAD_BYTES, params::AppParameters};
 use penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID;
 use penumbra_sdk_fee::genesis::Content as FeeContent;
 use penumbra_sdk_keys::Address;
@@ -177,7 +174,12 @@ impl NetworkConfig {
             // The default file may hold only the header line: a development
             // network then starts with just the validators' own allocations
             // and whatever `--allocation-address` adds.
-            if LATEST_ALLOCATIONS.lines().filter(|l| !l.trim().is_empty()).count() <= 1 {
+            if LATEST_ALLOCATIONS
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .count()
+                <= 1
+            {
                 return Ok(Vec::new());
             }
             Ok(
@@ -432,15 +434,13 @@ impl NetworkAllocation {
     /// Creates a genesis [Allocation] of the staking token for the provided [Address].
     /// For more control over precise allocation amounts, use [from_csv].
     pub fn simple(address: Address) -> Vec<Allocation> {
-        vec![
-            Allocation {
-                address: address.clone(),
-                raw_denom: "uquartz".into(),
-                // The `uquartz` base denom is millionths, so `10^6 * n`
-                // results in `n` `penumbra` tokens.
-                raw_amount: (100_000 * 10u128.pow(6)).into(),
-            },
-        ]
+        vec![Allocation {
+            address: address.clone(),
+            raw_denom: "uquartz".into(),
+            // The `uquartz` base denom is millionths, so `10^6 * n`
+            // results in `n` `penumbra` tokens.
+            raw_amount: (100_000 * 10u128.pow(6)).into(),
+        }]
     }
 }
 

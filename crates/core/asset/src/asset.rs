@@ -143,10 +143,7 @@ mod tests {
             .unwrap()
             .base();
 
-        assert_eq!(
-            base_denom.best_unit_for(0u64.into()).to_string(),
-            "quartz"
-        );
+        assert_eq!(base_denom.best_unit_for(0u64.into()).to_string(), "quartz");
         assert_eq!(
             base_denom.best_unit_for(999u64.into()).to_string(),
             "uquartz"
@@ -184,9 +181,7 @@ mod tests {
             mquartz_sdk_display_denom.parse_value("1782").unwrap(),
             1782000u64.into()
         );
-        assert!(mquartz_sdk_display_denom
-            .parse_value("1782.0001")
-            .is_err());
+        assert!(mquartz_sdk_display_denom.parse_value("1782.0001").is_err());
 
         let uquartz_sdk_display_denom = REGISTRY.parse_unit("uquartz");
         assert_eq!(

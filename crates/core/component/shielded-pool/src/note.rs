@@ -23,7 +23,11 @@ impl Note {
     /// Creates a note. Fails if the amount does not fit in 64 bits.
     pub fn new(owner: Digest, value: Value, rseed: Digest) -> anyhow::Result<Self> {
         note_amount(value)?;
-        Ok(Self { owner, value, rseed })
+        Ok(Self {
+            owner,
+            value,
+            rseed,
+        })
     }
 
     /// Creates a note with fresh randomness.
@@ -119,7 +123,10 @@ impl NotePayload {
     ) -> Option<(Note, [u8; 32])> {
         let note = Note {
             owner,
-            value: Value { amount: plain.value.into(), asset_id: self.asset_id },
+            value: Value {
+                amount: plain.value.into(),
+                asset_id: self.asset_id,
+            },
             rseed: plain.rseed,
         };
         // A ciphertext that decrypts but does not open the commitment is

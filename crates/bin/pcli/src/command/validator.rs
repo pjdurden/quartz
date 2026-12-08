@@ -54,7 +54,10 @@ impl ValidatorCmd {
 
         match self {
             ValidatorCmd::Identity => println!("{identity_key}"),
-            ValidatorCmd::Definition(DefinitionCmd::Template { consensus_key_file, file }) => {
+            ValidatorCmd::Definition(DefinitionCmd::Template {
+                consensus_key_file,
+                file,
+            }) => {
                 let template: ValidatorToml = Validator {
                     identity_key,
                     identity_verification_key: verification_key,
@@ -133,9 +136,8 @@ fn read_consensus_key<K: serde::de::DeserializeOwned>(path: &std::path::Path) ->
         Some(key) => key.clone(),
         None => document,
     };
-    serde_json::from_value(key).with_context(|| {
-        format!("{} does not contain a consensus public key", path.display())
-    })
+    serde_json::from_value(key)
+        .with_context(|| format!("{} does not contain a consensus public key", path.display()))
 }
 
 fn write_or_print(file: &Option<PathBuf>, text: &str) -> anyhow::Result<()> {

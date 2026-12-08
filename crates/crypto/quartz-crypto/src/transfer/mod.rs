@@ -69,7 +69,12 @@ fn os_rng() -> StdRng {
 
 fn mmcs() -> (ValMmcs, ChallengeMmcs) {
     let u64_hash = U64Hash::new(KeccakF {});
-    let val_mmcs = ValMmcs::new(FieldHash::new(u64_hash), Compress::new(u64_hash), 0, os_rng());
+    let val_mmcs = ValMmcs::new(
+        FieldHash::new(u64_hash),
+        Compress::new(u64_hash),
+        0,
+        os_rng(),
+    );
     let challenge_mmcs = ChallengeMmcs::new(val_mmcs.clone());
     (val_mmcs, challenge_mmcs)
 }
@@ -158,7 +163,12 @@ impl InputWitness {
 
     pub fn owner(&self) -> Digest {
         use crate::hash::{hash, tag};
-        hash(tag::OWNER, 0, hash(tag::AK, 0, self.ask, Digest::ZERO), self.nk)
+        hash(
+            tag::OWNER,
+            0,
+            hash(tag::AK, 0, self.ask, Digest::ZERO),
+            self.nk,
+        )
     }
 
     pub fn commitment(&self, asset: Digest) -> Digest {
@@ -203,8 +213,14 @@ impl TransferWitness {
     ) -> TransferPublic {
         TransferPublic {
             anchor,
-            nullifiers: [self.inputs[0].nullifier(asset), self.inputs[1].nullifier(asset)],
-            commitments: [self.outputs[0].commitment(asset), self.outputs[1].commitment(asset)],
+            nullifiers: [
+                self.inputs[0].nullifier(asset),
+                self.inputs[1].nullifier(asset),
+            ],
+            commitments: [
+                self.outputs[0].commitment(asset),
+                self.outputs[1].commitment(asset),
+            ],
             asset,
             pub_in,
             pub_out,
@@ -292,7 +308,10 @@ fn check(public: &TransferPublic, witness: &TransferWitness) -> Result<(), Prove
 }
 
 /// Proves a transfer.
-pub fn prove(public: &TransferPublic, witness: &TransferWitness) -> Result<TransferProof, ProveError> {
+pub fn prove(
+    public: &TransferPublic,
+    witness: &TransferWitness,
+) -> Result<TransferProof, ProveError> {
     check(public, witness)?;
     prove_unchecked(public, witness)
 }

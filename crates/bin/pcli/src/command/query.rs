@@ -58,15 +58,22 @@ impl QueryCmd {
                 }
                 let cache = penumbra_sdk_asset::asset::Cache::with_known_assets();
                 for info in validators {
-                    let commission_bps: u64 =
-                        info.validator.funding_streams.iter().map(|s| s.rate_bps() as u64).sum();
+                    let commission_bps: u64 = info
+                        .validator
+                        .funding_streams
+                        .iter()
+                        .map(|s| s.rate_bps() as u64)
+                        .sum();
                     let power = Value {
                         amount: info.status.voting_power,
                         asset_id: *penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID,
                     };
                     println!("{}", info.validator.identity_key);
                     println!("    name:         {}", info.validator.name);
-                    println!("    state:        {}, {}", info.status.state, info.status.bonding_state);
+                    println!(
+                        "    state:        {}, {}",
+                        info.status.state, info.status.bonding_state
+                    );
                     println!("    voting power: {}", format_value(power, &cache));
                     println!(
                         "    commission:   {}.{:02}%",
@@ -117,11 +124,14 @@ impl QueryCmd {
                 );
             }
             QueryCmd::Tx { hash } => {
-                let id: TransactionId =
-                    hash.trim().parse().context("that is not a valid transaction id")?;
-                let found = node.transaction(id).await?.with_context(|| {
-                    format!("the node does not know transaction {id}")
-                })?;
+                let id: TransactionId = hash
+                    .trim()
+                    .parse()
+                    .context("that is not a valid transaction id")?;
+                let found = node
+                    .transaction(id)
+                    .await?
+                    .with_context(|| format!("the node does not know transaction {id}"))?;
                 let tx = found.transaction;
                 let cache = penumbra_sdk_asset::asset::Cache::with_known_assets();
                 let parameters = &tx.transaction_body.transaction_parameters;
@@ -129,18 +139,37 @@ impl QueryCmd {
                 println!("    block:  {}", found.height);
                 println!("    chain:  {}", parameters.chain_id);
                 println!("    fee:    {}", format_value(parameters.fee.0, &cache));
-                println!("    memo:   {}", if tx.memo().is_some() { "yes (encrypted)" } else { "none" });
+                println!(
+                    "    memo:   {}",
+                    if tx.memo().is_some() {
+                        "yes (encrypted)"
+                    } else {
+                        "none"
+                    }
+                );
                 println!("    actions:");
                 for action in tx.actions() {
                     match action {
                         Action::Transfer(transfer) => {
                             let body = &transfer.body;
                             let public = if body.pub_out > 0 {
-                                let value = Value { amount: body.pub_out.into(), asset_id: body.asset_id };
-                                format!(", {} leaves the shielded pool", format_value(value, &cache))
+                                let value = Value {
+                                    amount: body.pub_out.into(),
+                                    asset_id: body.asset_id,
+                                };
+                                format!(
+                                    ", {} leaves the shielded pool",
+                                    format_value(value, &cache)
+                                )
                             } else if body.pub_in > 0 {
-                                let value = Value { amount: body.pub_in.into(), asset_id: body.asset_id };
-                                format!(", {} enters the shielded pool", format_value(value, &cache))
+                                let value = Value {
+                                    amount: body.pub_in.into(),
+                                    asset_id: body.asset_id,
+                                };
+                                format!(
+                                    ", {} enters the shielded pool",
+                                    format_value(value, &cache)
+                                )
                             } else {
                                 String::new()
                             };

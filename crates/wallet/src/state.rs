@@ -154,7 +154,10 @@ impl WalletState {
                 tree: tct::Tree::new(),
                 notes: Vec::new(),
                 gas_prices: GasPrices::zero(),
-                epoch: Epoch { index: 0, start_height: 0 },
+                epoch: Epoch {
+                    index: 0,
+                    start_height: 0,
+                },
                 denoms: BTreeSet::new(),
             },
             by_nullifier: BTreeMap::new(),
@@ -233,7 +236,11 @@ impl WalletState {
             .unspent_notes()
             .filter(|record| record.asset_id() == asset_id)
             .collect();
-        notes.sort_by(|a, b| b.amount().cmp(&a.amount()).then(a.position.cmp(&b.position)));
+        notes.sort_by(|a, b| {
+            b.amount()
+                .cmp(&a.amount())
+                .then(a.position.cmp(&b.position))
+        });
         notes
     }
 
@@ -326,7 +333,10 @@ impl WalletState {
             "blocks must be scanned in order: expected height {}, got {height}",
             self.next_height()
         );
-        let mut result = ScanResult { height, ..Default::default() };
+        let mut result = ScanResult {
+            height,
+            ..Default::default()
+        };
 
         // New notes. Deriving the decryption key is not free, so skip it for
         // the many blocks that create no notes.
@@ -374,14 +384,22 @@ impl WalletState {
 
         // Close the block (and the epoch) the way the chain does, and check
         // that we arrive at the same roots.
-        let block_root = self.data.tree.end_block().context("could not end the block")?;
+        let block_root = self
+            .data
+            .tree
+            .end_block()
+            .context("could not end the block")?;
         ensure!(
             block_root == block.block_root,
             "the wallet's commitment tree disagrees with the chain at height {height}; \
              the wallet state is out of step with this node and must be reset"
         );
         if let Some(expected) = block.epoch_root {
-            let epoch_root = self.data.tree.end_epoch().context("could not end the epoch")?;
+            let epoch_root = self
+                .data
+                .tree
+                .end_epoch()
+                .context("could not end the epoch")?;
             ensure!(
                 epoch_root == expected,
                 "the wallet's commitment tree disagrees with the chain at the epoch ending at \
@@ -406,11 +424,17 @@ impl WalletState {
         }
         // A block that carries an epoch root is the last of its epoch.
         self.data.epoch = if block.epoch_root.is_some() {
-            Epoch { index: block.epoch_index + 1, start_height: height + 1 }
+            Epoch {
+                index: block.epoch_index + 1,
+                start_height: height + 1,
+            }
         } else if block.epoch_index != self.data.epoch.index {
             // Only possible if earlier blocks were not seen by this state;
             // trust the block for the index and keep what we know otherwise.
-            Epoch { index: block.epoch_index, start_height: self.data.epoch.start_height }
+            Epoch {
+                index: block.epoch_index,
+                start_height: self.data.epoch.start_height,
+            }
         } else {
             self.data.epoch
         };

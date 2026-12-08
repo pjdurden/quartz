@@ -86,7 +86,10 @@ impl SpendKey {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
         if bytes.len() != 36 {
-            return Err(KeyError::Length { expected: 36, got: bytes.len() });
+            return Err(KeyError::Length {
+                expected: 36,
+                got: bytes.len(),
+            });
         }
         Ok(Self {
             seed: bytes[..32].try_into().expect("32 bytes"),
@@ -111,7 +114,10 @@ impl FullViewingKey {
     }
 
     pub fn incoming(&self) -> IncomingViewingKey {
-        IncomingViewingKey { owner: self.owner(), dk: self.dk }
+        IncomingViewingKey {
+            owner: self.owner(),
+            dk: self.dk,
+        }
     }
 
     pub fn address(&self) -> Address {
@@ -134,7 +140,10 @@ impl FullViewingKey {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
         if bytes.len() != 128 {
-            return Err(KeyError::Length { expected: 128, got: bytes.len() });
+            return Err(KeyError::Length {
+                expected: 128,
+                got: bytes.len(),
+            });
         }
         let digest = |range: core::ops::Range<usize>| {
             Digest::from_bytes(&bytes[range]).map_err(|e| KeyError::Encoding(e.to_string()))
@@ -183,7 +192,10 @@ impl IncomingViewingKey {
         let ek = self.decapsulation_key().encapsulation_key().to_bytes();
         let mut bytes = [0u8; EK_SIZE];
         bytes.copy_from_slice(&ek);
-        Address { owner: self.owner, ek: bytes }
+        Address {
+            owner: self.owner,
+            ek: bytes,
+        }
     }
 }
 
@@ -204,7 +216,10 @@ impl Address {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
         if bytes.len() != ADDRESS_SIZE {
-            return Err(KeyError::Length { expected: ADDRESS_SIZE, got: bytes.len() });
+            return Err(KeyError::Length {
+                expected: ADDRESS_SIZE,
+                got: bytes.len(),
+            });
         }
         let owner =
             Digest::from_bytes(&bytes[..32]).map_err(|e| KeyError::Encoding(e.to_string()))?;
@@ -270,7 +285,10 @@ pub fn bech32_decode(prefix: &'static str, s: &str) -> Result<Vec<u8>, KeyError>
         return Err(KeyError::Encoding("not bech32m".into()));
     }
     if hrp != prefix {
-        return Err(KeyError::Prefix { expected: prefix, got: hrp });
+        return Err(KeyError::Prefix {
+            expected: prefix,
+            got: hrp,
+        });
     }
     Vec::<u8>::from_base32(&data).map_err(|e| KeyError::Encoding(e.to_string()))
 }

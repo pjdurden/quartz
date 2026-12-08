@@ -19,7 +19,9 @@ pub struct TransferAir {
 
 impl TransferAir {
     pub fn new() -> Self {
-        Self { periodic: schedule() }
+        Self {
+            periodic: schedule(),
+        }
     }
 }
 
@@ -64,7 +66,11 @@ impl<AB: AirBuilder<F = F>> Air<AB> for TransferAir {
         let main = builder.main();
         let local: Vec<AB::Var> = main.current_slice().to_vec();
         let next: Vec<AB::Var> = main.next_slice().to_vec();
-        let p: Vec<AB::Expr> = builder.periodic_values().iter().map(|&v| v.into()).collect();
+        let p: Vec<AB::Expr> = builder
+            .periodic_values()
+            .iter()
+            .map(|&v| v.into())
+            .collect();
         let public: Vec<AB::Expr> = builder.public_values().iter().map(|&v| v.into()).collect();
 
         let cur = |i: usize| -> AB::Expr { local[i].into() };
@@ -207,7 +213,11 @@ impl<AB: AirBuilder<F = F>> Air<AB> for TransferAir {
         let two_16 = F::from_u32(1 << 16);
         let mut carry_in = AB::Expr::ZERO;
         for limb in 0..4 {
-            let carry_out = if limb < 3 { carry(limb) } else { AB::Expr::ZERO };
+            let carry_out = if limb < 3 {
+                carry(limb)
+            } else {
+                AB::Expr::ZERO
+            };
             builder.when_last_row().assert_zero(
                 cur(COL_ACC + limb) + public[PUB_IN + limb].clone()
                     - public[PUB_OUT + limb].clone()

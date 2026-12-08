@@ -48,12 +48,13 @@ impl Info {
         // block that occurs immediately after an upgrade. This block
         // has height 0. To support this case, we report back the height
         // that is stored in the state store.
-        let last_block_height = penumbra_sdk_sct::component::clock::EpochRead::get_block_height(&state)
-            .await
-            // if we can't get the block height, we're in pregenesis
-            // in that case we want to report 0 to cometbft.
-            .unwrap_or_default()
-            .try_into()?;
+        let last_block_height =
+            penumbra_sdk_sct::component::clock::EpochRead::get_block_height(&state)
+                .await
+                // if we can't get the block height, we're in pregenesis
+                // in that case we want to report 0 to cometbft.
+                .unwrap_or_default()
+                .try_into()?;
 
         let app_version = crate::APP_VERSION;
 

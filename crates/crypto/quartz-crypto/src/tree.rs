@@ -116,7 +116,11 @@ impl Tree {
         let mut index = index;
         for h in height + 1..=TOP {
             index >>= 1;
-            let value = node(h, self.get(h - 1, 2 * index), self.get(h - 1, 2 * index + 1));
+            let value = node(
+                h,
+                self.get(h - 1, 2 * index),
+                self.get(h - 1, 2 * index + 1),
+            );
             self.nodes.insert((h, index), value);
         }
     }
@@ -360,7 +364,14 @@ mod tests {
         let mut leaves = Vec::new();
         assert_eq!(tree.root(), empty(TOP));
         let mut n = 0;
-        for (count, end_epoch) in [(3, false), (0, false), (5, true), (1, false), (0, true), (2, false)] {
+        for (count, end_epoch) in [
+            (3, false),
+            (0, false),
+            (5, true),
+            (1, false),
+            (0, true),
+            (2, false),
+        ] {
             for _ in 0..count {
                 let position = tree.insert(leaf(n), n % 2 == 0).unwrap();
                 leaves.push((position, leaf(n)));
@@ -403,7 +414,11 @@ mod tests {
                 tree.end_epoch();
             }
         }
-        assert!(tree.stored_nodes() <= 2 * TREE_HEIGHT, "{}", tree.stored_nodes());
+        assert!(
+            tree.stored_nodes() <= 2 * TREE_HEIGHT,
+            "{}",
+            tree.stored_nodes()
+        );
     }
 
     #[test]
@@ -467,6 +482,9 @@ mod tests {
         }
         assert_eq!(tree.insert(leaf(0), false), Err(TreeError::BlockFull));
         tree.end_block();
-        assert_eq!(position_parts(tree.insert(leaf(0), false).unwrap()), (0, 1, 0));
+        assert_eq!(
+            position_parts(tree.insert(leaf(0), false).unwrap()),
+            (0, 1, 0)
+        );
     }
 }

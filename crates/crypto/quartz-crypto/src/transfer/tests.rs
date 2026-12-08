@@ -25,7 +25,12 @@ fn fixture() -> Fixture {
     tree.end_block();
     for value in values {
         tree.insert(Digest::random(rng), false).unwrap();
-        let note = Note { owner: fvk.owner(), asset, value, rseed: Digest::random(rng) };
+        let note = Note {
+            owner: fvk.owner(),
+            asset,
+            value,
+            rseed: Digest::random(rng),
+        };
         let position = tree.insert(note.commit(), true).unwrap();
         inputs.push((note, position));
         tree.end_block();
@@ -75,7 +80,9 @@ fn accepts(public: &TransferPublic, witness: &TransferWitness) -> bool {
 /// Recomputes nullifiers and commitments after the witness was changed.
 fn republish(f: &mut Fixture) {
     let p = f.public;
-    f.public = f.witness.public(p.anchor, p.asset, p.pub_in, p.pub_out, p.binding);
+    f.public = f
+        .witness
+        .public(p.anchor, p.asset, p.pub_in, p.pub_out, p.binding);
 }
 
 #[test]
@@ -99,7 +106,10 @@ fn honest_transfer_verifies() {
 fn parameters_meet_the_security_target() {
     let (proven, conjectured) = security_bits();
     assert!(proven >= 115, "proven security is {proven} bits");
-    assert!(conjectured >= 128, "conjectured security is {conjectured} bits");
+    assert!(
+        conjectured >= 128,
+        "conjectured security is {conjectured} bits"
+    );
 }
 
 #[test]
@@ -205,7 +215,11 @@ fn tampered_public_values_fail() {
         cases.push(p);
     }
     for (i, public) in cases.iter().enumerate() {
-        assert_eq!(verify(public, &proof), Err(VerifyError::Invalid), "case {i}");
+        assert_eq!(
+            verify(public, &proof),
+            Err(VerifyError::Invalid),
+            "case {i}"
+        );
     }
 }
 
@@ -214,7 +228,10 @@ fn spending_the_same_note_twice_in_one_transfer_fails() {
     let mut f = fixture();
     f.witness.inputs[1] = f.witness.inputs[0].clone();
     republish(&mut f);
-    assert_eq!(prove(&f.public, &f.witness), Err(ProveError::DuplicateNullifier));
+    assert_eq!(
+        prove(&f.public, &f.witness),
+        Err(ProveError::DuplicateNullifier)
+    );
 }
 
 #[test]

@@ -78,7 +78,9 @@ impl From<Action> for pb::Action {
             Action::UndelegateClaim(inner) => A::UndelegateClaim(inner.into()),
             Action::ValidatorDefinition(inner) => A::ValidatorDefinition(inner.into()),
         };
-        pb::Action { action: Some(action) }
+        pb::Action {
+            action: Some(action),
+        }
     }
 }
 

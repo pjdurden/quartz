@@ -37,7 +37,10 @@ impl ViewCmd {
                     println!("The wallet is empty.");
                 }
                 for (asset_id, amount) in balances {
-                    let value = Value { amount: amount.into(), asset_id };
+                    let value = Value {
+                        amount: amount.into(),
+                        asset_id,
+                    };
                     let notes = state.unspent_notes_of(asset_id).len();
                     let plural = if notes == 1 { "" } else { "s" };
                     println!("{}  ({notes} note{plural})", format_value(value, &cache));
