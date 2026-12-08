@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Quartz devnet validator",
+    "website": "",
+    "description": "Default validator for local development networks",
+    "funding_streams": [],
+    "sequence_number": 0
+  }
+]

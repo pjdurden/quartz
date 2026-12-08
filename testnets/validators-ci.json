@@ -1,15 +1,15 @@
 [
     {
-        "name": "Penumbra Labs CI 1",
-        "website": "https://penumbra.zone",
-        "description": "This is a validator run by Penumbra Labs, using testnets as a public CI",
+        "name": "Quartz CI 1",
+        "website": "",
+        "description": "Validator used in automated tests",
         "funding_streams": [],
         "sequence_number": 0
     },
     {
-        "name": "Penumbra Labs CI 2",
-        "website": "https://penumbra.zone",
-        "description": "This is a validator run by Penumbra Labs, using testnets as a public CI",
+        "name": "Quartz CI 2",
+        "website": "",
+        "description": "Validator used in automated tests",
         "funding_streams": [],
         "sequence_number": 0
     }
