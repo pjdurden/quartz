@@ -81,9 +81,17 @@ fn republish(f: &mut Fixture) {
 #[test]
 fn honest_transfer_verifies() {
     let f = fixture();
+    let start = std::time::Instant::now();
     let proof = prove(&f.public, &f.witness).unwrap();
+    let prove_time = start.elapsed();
+    let start = std::time::Instant::now();
     verify(&f.public, &proof).unwrap();
-    println!("proof size: {} bytes; security bits (proven, conjectured): {:?}", proof.0.len(), security_bits());
+    let verify_time = start.elapsed();
+    println!(
+        "proof size: {} bytes; prove {prove_time:?}, verify {verify_time:?}; security bits (proven, conjectured): {:?}",
+        proof.0.len(),
+        security_bits()
+    );
     assert!(proof.0.len() < MAX_PROOF_SIZE);
 }
 

@@ -64,7 +64,7 @@ one fixed input layout. `aux` is 0 unless stated.
 `v0..v3` and `p0..p2` are 16-bit little-endian limbs of the value and position.
 
 The proof spike used width 16 with no tags and measured 153 kB. The circuit as built,
-with width 24 and 48 tree levels, produces a 176 kB proof (section 6.2).
+with width 24 and 48 tree levels, produces proofs of about 177 kB (section 6.2).
 
 ### 2.3 Other primitives
 
@@ -199,8 +199,9 @@ Both are indistinguishable from real ones on chain.
 - Trace: 128 rows, one Poseidon2 call per row (116 used), constraint degree 3.
 - Parameters: blowup 16, 54 queries, 16 bits of query grinding, folding arity 8. The
   trace has 327 columns.
-- Measured: 176,378-byte proof, about 30 ms to prove and 7 ms to verify on a laptop,
-  119 bits of proven and 128 bits of conjectured soundness. Verifiers refuse proofs
+- Measured: proofs of 176 to 178 kB (the size varies slightly from proof to proof),
+  about 40 ms to prove and 16 ms to verify on a laptop, 119 bits of proven and 128 bits
+  of conjectured soundness. Verifiers refuse proofs
   larger than 400 kB before parsing them.
 
 The parameters, the circuit description and the Poseidon2 constants are hashed into the
@@ -336,7 +337,7 @@ Initial limits:
 | Transfers per transaction | at most 4 |
 
 At about 175 kB per payment this is roughly 20 payments per block. Throughput is bounded
-by proof size, not by verification time (about 7 ms per proof).
+by proof size, not by verification time (about 16 ms per proof).
 
 ## 11. Open questions and deferred work
 
