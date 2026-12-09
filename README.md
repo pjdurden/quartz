@@ -58,8 +58,11 @@ the spec.
    hiding FRI, and the consensus patches (spec section 11).
 2. Pinned test vectors for every consensus-critical derivation, starting
    with a stored transfer proof.
-3. A larger testnet: at least four validators run by different operators
-   over the public internet, with slashing and upgrades exercised live.
+3. Launch a public testnet: at least four validators on cloud servers with
+   fixed public addresses, a separate public node for wallets and the
+   explorer, a faucet, and a published genesis file with join instructions.
+   Slashing and upgrades are to be exercised live there, and outside
+   operators invited to run validators.
 4. Operations: run the nodes as services, publish container images, and
    run the CI workflow (it has never been run).
 5. Launch tooling: let genesis validators supply their own keys instead of
