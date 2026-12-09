@@ -22,8 +22,9 @@ pub enum ValidatorCmd {
 pub enum DefinitionCmd {
     /// Write a definition for this wallet's validator, ready to be filled in.
     Template {
-        /// The node's consensus public key: its `priv_validator_key.json`, or
-        /// a file with the output of `cometbft show-validator`.
+        /// The node's `priv_validator_key.json`. Its private key signs a
+        /// proof, stored in the definition, that this validator's operator
+        /// holds the consensus key; the key itself is not stored or sent.
         #[clap(long, visible_alias = "tendermint-validator-keyfile")]
         consensus_key_file: PathBuf,
         /// Where to write the template; printed if not given.
@@ -58,10 +59,20 @@ impl ValidatorCmd {
                 consensus_key_file,
                 file,
             }) => {
-                let template: ValidatorToml = Validator {
+                app.sync().await?;
+                let chain_id = app.chain_context().await?.chain_id;
+                let (consensus_key, consensus_signing_key) =
+                    read_consensus_key(consensus_key_file)?;
+                let proof = consensus_signing_key.sign(
+                    &quartz_stake::validator::Definition::consensus_key_sign_bytes(
+                        &chain_id,
+                        &identity_key,
+                    ),
+                );
+                let mut template: ValidatorToml = Validator {
                     identity_key,
                     identity_verification_key: verification_key,
-                    consensus_key: read_consensus_key(consensus_key_file)?,
+                    consensus_key,
                     name: String::new(),
                     website: String::new(),
                     description: String::new(),
@@ -75,11 +86,14 @@ impl ValidatorCmd {
                     sequence_number: 0,
                 }
                 .into();
+                template.consensus_key_proof = base64_encode(&proof);
                 let text = format!(
                     "# A validator definition.\n\
                      #\n\
                      # The identity key belongs to this wallet and the consensus key to your node;\n\
-                     # leave both as they are. Fill in the name, website and description.\n\
+                     # leave both as they are, and the consensus key proof with them (it shows\n\
+                     # the chain that you hold the consensus key, on the network {chain_id}).\n\
+                     # Fill in the name, website and description.\n\
                      #\n\
                      # The funding stream is the validator's commission: the share of its\n\
                      # delegators' rewards, in hundredths of a percent, paid to the given address.\n\
@@ -96,6 +110,10 @@ impl ValidatorCmd {
                     .with_context(|| format!("could not read {}", file.display()))?;
                 let definition: ValidatorToml = toml::from_str(&text)
                     .with_context(|| format!("{} is not a validator definition", file.display()))?;
+                let consensus_key_sig = base64_decode(&definition.consensus_key_proof)
+                    .with_context(|| {
+                        format!("{}: the consensus key proof is damaged", file.display())
+                    })?;
                 let validator: Validator = definition
                     .try_into()
                     .with_context(|| format!("{} is not a valid definition", file.display()))?;
@@ -106,7 +124,9 @@ impl ValidatorCmd {
                 );
                 app.sync().await?;
                 let plan = app
-                    .plan(|planner| planner.validator_definition(&mut OsRng, validator))
+                    .plan(|planner| {
+                        planner.validator_definition(&mut OsRng, validator, consensus_key_sig)
+                    })
                     .await?;
                 app.submit(plan).await?;
                 println!("The validator definition is uploaded.");
@@ -124,20 +144,55 @@ impl ValidatorCmd {
     }
 }
 
-/// Reads a consensus public key from a node's `priv_validator_key.json`
-/// (where it is the `pub_key` field) or from the output of
-/// `cometbft show-validator` (where it is the whole document).
-fn read_consensus_key<K: serde::de::DeserializeOwned>(path: &std::path::Path) -> anyhow::Result<K> {
+/// Reads the consensus key pair from a node's `priv_validator_key.json`.
+fn read_consensus_key(
+    path: &std::path::Path,
+) -> anyhow::Result<(tendermint::PublicKey, quartz_crypto::sign::SigningKey)> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("could not read {}", path.display()))?;
     let document: serde_json::Value = serde_json::from_str(&text)
         .with_context(|| format!("{} is not a JSON file", path.display()))?;
-    let key = match document.get("pub_key") {
-        Some(key) => key.clone(),
-        None => document,
+    let public_key: tendermint::PublicKey = document
+        .get("pub_key")
+        .cloned()
+        .and_then(|key| serde_json::from_value(key).ok())
+        .with_context(|| format!("{} does not contain a consensus public key", path.display()))?;
+    let seed: [u8; 32] = document
+        .get("priv_key")
+        .and_then(|key| key.get("value"))
+        .and_then(|value| value.as_str())
+        .and_then(|value| base64_decode(value).ok())
+        .and_then(|bytes| bytes.try_into().ok())
+        .with_context(|| {
+            format!(
+                "{} does not contain the consensus private key; give the node's \
+                 priv_validator_key.json",
+                path.display()
+            )
+        })?;
+    let signing_key = quartz_crypto::sign::SigningKey::from_seed(seed);
+    let tendermint::PublicKey::MlDsa65(expected) = &public_key else {
+        anyhow::bail!(
+            "{} does not hold an ML-DSA-65 consensus key",
+            path.display()
+        );
     };
-    serde_json::from_value(key)
-        .with_context(|| format!("{} does not contain a consensus public key", path.display()))
+    anyhow::ensure!(
+        signing_key.verification_key().as_bytes() == expected.as_bytes(),
+        "{}: the private and public consensus keys do not match",
+        path.display()
+    );
+    Ok((public_key, signing_key))
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+fn base64_decode(text: &str) -> anyhow::Result<Vec<u8>> {
+    use base64::Engine as _;
+    Ok(base64::engine::general_purpose::STANDARD.decode(text.trim())?)
 }
 
 fn write_or_print(file: &Option<PathBuf>, text: &str) -> anyhow::Result<()> {

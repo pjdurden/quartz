@@ -387,6 +387,11 @@ pub struct ValidatorDefinition {
     /// A signature by the validator's identity key over the validator data.
     #[prost(bytes = "vec", tag = "2")]
     pub auth_sig: ::prost::alloc::vec::Vec<u8>,
+    /// A signature by the consensus key over the identity key, showing that the
+    /// operator holds the consensus key. Required when the definition introduces
+    /// a consensus key; may be empty when the key is unchanged.
+    #[prost(bytes = "vec", tag = "3")]
+    pub consensus_key_sig: ::prost::alloc::vec::Vec<u8>,
 }
 impl ::prost::Name for ValidatorDefinition {
     const NAME: &'static str = "ValidatorDefinition";

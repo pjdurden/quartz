@@ -15,6 +15,9 @@ dist = true
 [dependencies]
 anyhow = {workspace = true}
 argon2 = "0.5"
+base64 = {workspace = true}
+quartz-crypto = {workspace = true}
+tendermint = {workspace = true}
 chacha20poly1305 = {workspace = true}
 hex = {workspace = true}
 rpassword = {workspace = true}

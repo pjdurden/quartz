@@ -9,7 +9,9 @@ use crate::{
 use anyhow::{ensure, Context, Result};
 use async_trait::async_trait;
 use cnidarium::StateWrite;
-use quartz_proto::DomainType;
+
+/// Where the application stores the chain id.
+const CHAIN_ID_STATE_KEY: &str = "application/data/chain_id";
 
 #[async_trait]
 impl ActionHandler for validator::Definition {
@@ -43,12 +45,8 @@ impl ActionHandler for validator::Definition {
             anyhow::bail!("validators must be disabled when their lifetime is over")
         }
 
-        // Then, we check the signature:
-        let definition_bytes = self.validator.encode_to_vec();
-        self.validator
-            .identity_verification_key
-            .verify(&definition_bytes, &self.auth_sig)
-            .context("validator definition signature failed to verify")?;
+        // The signatures cover the chain id, so they are checked against
+        // the chain state in `check_and_execute`.
 
         let total_funding_bps = self
             .validator
@@ -72,6 +70,22 @@ impl ActionHandler for validator::Definition {
         // if profiling shows that they cause a bottleneck we could (CAREFULLY)
         // move some of them back.
         let new_validator = &self.validator;
+
+        // The identity key signs the definition for this chain.
+        let chain_id = String::from_utf8(
+            state
+                .get_raw(CHAIN_ID_STATE_KEY)
+                .await?
+                .context("the chain id is not set")?,
+        )
+        .context("the chain id is not text")?;
+        new_validator
+            .identity_verification_key
+            .verify(
+                &validator::Definition::sign_bytes(&chain_id, new_validator),
+                &self.auth_sig,
+            )
+            .context("validator definition signature failed to verify")?;
 
         // Check that the sequence numbers of the updated validators is correct...
         // Check whether we are redefining an existing validator.
@@ -114,6 +128,32 @@ impl ActionHandler for validator::Definition {
                 new_validator.consensus_key,
                 ck_owner.identity_key,
             );
+        }
+
+        // A consensus key that this validator does not already have must come
+        // with a signature made by that key. Otherwise anyone who sees a
+        // consensus key (in the mempool, or on a running node) could register
+        // it first and keep its owner from ever using it.
+        let keeps_consensus_key = prev_definition
+            .as_ref()
+            .is_some_and(|prev| prev.consensus_key == new_validator.consensus_key);
+        if !keeps_consensus_key {
+            let tendermint::PublicKey::MlDsa65(consensus_key) = &new_validator.consensus_key else {
+                anyhow::bail!("consensus keys must be ML-DSA-65 keys");
+            };
+            quartz_crypto::sign::VerificationKey::from_bytes(consensus_key.as_bytes())
+                .and_then(|key| {
+                    key.verify(
+                        &validator::Definition::consensus_key_sign_bytes(
+                            &chain_id,
+                            &new_validator.identity_key,
+                        ),
+                        &self.consensus_key_sig,
+                    )
+                })
+                .context(
+                    "a definition that introduces a consensus key must be signed by that key",
+                )?;
         }
 
         /* ------------ execution ----------- */

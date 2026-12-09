@@ -33,7 +33,10 @@ pub fn decode(
         );
     }
 
-    Ok(Vec::from_base32(&data).expect("bech32 decoding produces valid base32"))
+    // A string with a valid checksum can still carry a data part that is not
+    // a whole number of bytes. This input comes from the network, so that is
+    // an error to report and never a reason to panic.
+    Vec::from_base32(&data).map_err(|e| anyhow::anyhow!("invalid bech32 data: {e}"))
 }
 
 /// Convenience method for (general-purpose) Bech32 encoding.

@@ -4395,6 +4395,9 @@ impl serde::Serialize for ValidatorDefinition {
         if !self.auth_sig.is_empty() {
             len += 1;
         }
+        if !self.consensus_key_sig.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("quartz.core.component.stake.v1.ValidatorDefinition", len)?;
         if let Some(v) = self.validator.as_ref() {
             struct_ser.serialize_field("validator", v)?;
@@ -4403,6 +4406,11 @@ impl serde::Serialize for ValidatorDefinition {
             #[allow(clippy::needless_borrow)]
             #[allow(clippy::needless_borrows_for_generic_args)]
             struct_ser.serialize_field("authSig", pbjson::private::base64::encode(&self.auth_sig).as_str())?;
+        }
+        if !self.consensus_key_sig.is_empty() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser.serialize_field("consensusKeySig", pbjson::private::base64::encode(&self.consensus_key_sig).as_str())?;
         }
         struct_ser.end()
     }
@@ -4417,12 +4425,15 @@ impl<'de> serde::Deserialize<'de> for ValidatorDefinition {
             "validator",
             "auth_sig",
             "authSig",
+            "consensus_key_sig",
+            "consensusKeySig",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Validator,
             AuthSig,
+            ConsensusKeySig,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -4447,6 +4458,7 @@ impl<'de> serde::Deserialize<'de> for ValidatorDefinition {
                         match value {
                             "validator" => Ok(GeneratedField::Validator),
                             "authSig" | "auth_sig" => Ok(GeneratedField::AuthSig),
+                            "consensusKeySig" | "consensus_key_sig" => Ok(GeneratedField::ConsensusKeySig),
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -4468,6 +4480,7 @@ impl<'de> serde::Deserialize<'de> for ValidatorDefinition {
             {
                 let mut validator__ = None;
                 let mut auth_sig__ = None;
+                let mut consensus_key_sig__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Validator => {
@@ -4484,6 +4497,14 @@ impl<'de> serde::Deserialize<'de> for ValidatorDefinition {
                                 Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
                             ;
                         }
+                        GeneratedField::ConsensusKeySig => {
+                            if consensus_key_sig__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("consensusKeySig"));
+                            }
+                            consensus_key_sig__ = 
+                                Some(map_.next_value::<::pbjson::private::BytesDeserialize<_>>()?.0)
+                            ;
+                        }
                         GeneratedField::__SkipField__ => {
                             let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                         }
@@ -4492,6 +4513,7 @@ impl<'de> serde::Deserialize<'de> for ValidatorDefinition {
                 Ok(ValidatorDefinition {
                     validator: validator__,
                     auth_sig: auth_sig__.unwrap_or_default(),
+                    consensus_key_sig: consensus_key_sig__.unwrap_or_default(),
                 })
             }
         }

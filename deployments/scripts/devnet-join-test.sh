@@ -89,6 +89,12 @@ addr_v="$("${v[@]}" view address | tail -1)"
     --file "$dir/validator.toml" > /dev/null
 sed -i.orig -e 's/^enabled = false/enabled = true/' "$dir/validator.toml"
 grep -q '^enabled = true' "$dir/validator.toml" || fail "could not enable the validator definition"
+# Without the proof that its operator holds the consensus key, the chain
+# refuses the definition: nobody can register a key they only saw.
+grep -v '^consensus_key_proof' "$dir/validator.toml" > "$dir/validator-no-proof.toml"
+if "${v[@]}" validator definition upload --file "$dir/validator-no-proof.toml" > "$dir/no-proof.txt" 2>&1; then
+    fail "a definition without proof of the consensus key was accepted"
+fi
 "${v[@]}" validator definition upload --file "$dir/validator.toml" | tail -1
 identity="$("${v[@]}" validator identity | grep -o 'quartzvalid1[a-z0-9]*' | head -1)"
 

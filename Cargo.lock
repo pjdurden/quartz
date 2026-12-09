@@ -3597,11 +3597,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "argon2",
+ "base64 0.21.7",
  "chacha20poly1305",
  "clap",
  "directories",
  "hex",
  "quartz-asset",
+ "quartz-crypto",
  "quartz-keys",
  "quartz-num",
  "quartz-proto",
@@ -3615,6 +3617,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tendermint",
  "tokio",
  "toml 0.7.8",
 ]

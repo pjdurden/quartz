@@ -804,14 +804,17 @@ fn validator_definition_is_signed_by_the_wallet() {
 
     let plan = alice
         .planner()
-        .validator_definition(&mut OsRng, validator.clone())
+        .validator_definition(&mut OsRng, validator.clone(), Vec::new())
         .expect("plan");
     let fee = plan.transaction_parameters.fee.amount().value();
     let tx = plan.prove().expect("prove");
     let definition = tx.validator_definitions().next().expect("definition");
     // The check the chain makes.
     identity_vk
-        .verify(&definition.validator.encode_to_vec(), &definition.auth_sig)
+        .verify(
+            &quartz_stake::validator::Definition::sign_bytes(CHAIN_ID, &definition.validator),
+            &definition.auth_sig,
+        )
         .expect("signature");
     let block = chain.block(&[tx]);
     alice.scan(&chain, &block);
@@ -829,7 +832,7 @@ fn validator_definition_is_signed_by_the_wallet() {
     };
     assert!(alice
         .planner()
-        .validator_definition(&mut OsRng, foreign)
+        .validator_definition(&mut OsRng, foreign, Vec::new())
         .is_err());
 }
 
@@ -852,7 +855,7 @@ fn free_gas_still_makes_a_valid_transaction() {
     )
     .expect("planner");
     let plan = planner
-        .validator_definition(&mut OsRng, validator_of(&alice))
+        .validator_definition(&mut OsRng, validator_of(&alice), Vec::new())
         .expect("plan");
     assert_eq!(plan.transaction_parameters.fee.amount().value(), 0);
     let tx = plan.prove().expect("prove");

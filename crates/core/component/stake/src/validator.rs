@@ -119,6 +119,12 @@ pub struct ValidatorToml {
     // SCT at the beginning of each epoch
     #[serde(rename = "funding_stream")]
     pub funding_streams: Vec<FundingStreamToml>,
+
+    /// Proof that the operator holds the consensus key: a signature by that
+    /// key, base64-encoded. Not part of the validator itself; needed when a
+    /// definition introduces a consensus key.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub consensus_key_proof: String,
 }
 
 impl From<Validator> for ValidatorToml {
@@ -133,6 +139,7 @@ impl From<Validator> for ValidatorToml {
             enabled: v.enabled,
             funding_streams: v.funding_streams.into_iter().map(Into::into).collect(),
             sequence_number: v.sequence_number,
+            consensus_key_proof: String::new(),
         }
     }
 }

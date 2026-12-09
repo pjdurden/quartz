@@ -246,10 +246,15 @@ impl<'a> Planner<'a> {
 
     /// Uploads a validator definition, signed with this wallet's validator
     /// identity key. The definition's identity key must be this wallet's.
+    ///
+    /// `consensus_key_sig` is the consensus key's signature over
+    /// [`validator::Definition::consensus_key_sign_bytes`]; it may be empty
+    /// when the definition keeps the validator's current consensus key.
     pub fn validator_definition(
         &self,
         rng: &mut (impl RngCore + CryptoRng),
         validator: validator::Validator,
+        consensus_key_sig: Vec<u8>,
     ) -> Result<UnprovenTransaction, PlanError> {
         let signing_key = self.spend_key.validator_identity_key();
         if IdentityKey::from_verification_key(&signing_key.verification_key())
@@ -261,11 +266,14 @@ impl<'a> Planner<'a> {
             )
             .into());
         }
-        // The chain checks the signature over the protobuf encoding of the validator.
-        let auth_sig = signing_key.sign(&validator.encode_to_vec());
+        let auth_sig = signing_key.sign(&validator::Definition::sign_bytes(
+            &self.chain.chain_id,
+            &validator,
+        ));
         let definition = validator::Definition {
             validator,
             auth_sig,
+            consensus_key_sig,
         };
         self.build(
             rng,

@@ -201,4 +201,18 @@ mod tests {
         assert!(Id::try_from(&[0u8; 31][..]).is_err());
         assert!(Id::try_from(&[0u8; 33][..]).is_err());
     }
+
+    /// A bech32m string with a valid checksum whose data is not a whole
+    /// number of bytes is an error, not a panic: asset ids arrive inside
+    /// transactions from the network.
+    #[test]
+    fn malformed_bech32_asset_id_is_an_error() {
+        assert!("passet1pxs685v".parse::<Id>().is_err());
+        let proto = pb::AssetId {
+            inner: Vec::new(),
+            alt_bech32m: "passet1pxs685v".to_owned(),
+            alt_base_denom: String::new(),
+        };
+        assert!(Id::try_from(proto).is_err());
+    }
 }

@@ -287,7 +287,11 @@ impl App {
 
     /// Wrapper function for [`Self::deliver_tx`]  that decodes from bytes.
     pub async fn deliver_tx_bytes(&mut self, tx_bytes: &[u8]) -> Result<Vec<abci::Event>> {
-        let tx = Arc::new(Transaction::decode(tx_bytes).context("decoding transaction")?);
+        // Decoding runs on bytes straight from the network. A panic in it
+        // must not take the node down, so it is turned into a rejection.
+        let decoded = std::panic::catch_unwind(|| Transaction::decode(tx_bytes))
+            .map_err(|_| anyhow::anyhow!("the transaction decoder failed"))?;
+        let tx = Arc::new(decoded.context("decoding transaction")?);
         // Fees are charged on what the transaction contains, so its bytes must
         // contain nothing else: no unknown fields, no alternative encodings.
         anyhow::ensure!(
