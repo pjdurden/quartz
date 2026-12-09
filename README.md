@@ -54,22 +54,33 @@ the spec.
 
 ## Next steps
 
-1. Independent review of the cryptography: the transfer circuit, Plonky3's
-   hiding FRI, and the consensus patches (spec section 11).
-2. Pinned test vectors for every consensus-critical derivation, starting
-   with a stored transfer proof.
-3. Launch a public testnet: at least four validators on cloud servers with
+1. Launch a public testnet: at least four validators on cloud servers with
    fixed public addresses, a separate public node for wallets and the
    explorer, a faucet, and a published genesis file with join instructions.
    Slashing and upgrades are to be exercised live there, and outside
-   operators invited to run validators.
-4. Operations: run the nodes as services, publish container images, and
+   operators invited to run validators. A testnet does not wait for review:
+   its tokens have no value and it can be reset.
+2. Publish the specification ([docs/quartz/spec.md](docs/quartz/spec.md))
+   alongside the testnet and ask for review, from cryptographers and from
+   the Penumbra and Plonky3 communities. Run a bug bounty on the testnet.
+3. Independent expert review, required before any network with real value.
+   So far the design has only been checked by automated reviewers and
+   tests. In order of importance:
+   - the transfer proof: the circuit and how the verifier uses it (a flaw
+     here means counterfeit money nobody can see);
+   - Plonky3's hiding FRI, on which the privacy of every payment rests and
+     which is unaudited upstream;
+   - the consensus patches: post-quantum signatures and the handshake;
+   - key derivation and note encryption.
+4. Pinned test vectors for every consensus-critical derivation, starting
+   with a stored transfer proof.
+5. Operations: run the nodes as services, publish container images, and
    run the CI workflow (it has never been run).
-5. Launch tooling: let genesis validators supply their own keys instead of
+6. Launch tooling: let genesis validators supply their own keys instead of
    having them generated on one machine; enforce the upgrade height.
-6. Throughput: a block holds about 23 payments today because proofs are
+7. Throughput: a block holds about 23 payments today because proofs are
    about 180 kB each. Proof aggregation is the route to more.
-7. Later: diversified addresses, hardware-wallet signing, more than one
+8. Later: diversified addresses, hardware-wallet signing, more than one
    private asset.
 
 ## Layout
