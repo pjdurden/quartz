@@ -329,6 +329,30 @@ impl App {
         //
         // We spawn tasks for each set of checks, to do CPU-bound stateless checks
         // and I/O-bound stateful checks at the same time.
+        // Checks that cost a state read come before the proofs, which cost
+        // milliseconds each: someone with no funds must not be able to make
+        // validators verify proofs for a transaction that cannot pay, or that
+        // spends notes already spent.
+        {
+            use quartz_sct::component::tree::VerificationExt as _;
+            use quartz_transaction::gas::GasCost as _;
+            let fee = tx.transaction_body.transaction_parameters.fee;
+            if fee.asset_id() == *quartz_asset::STAKING_TOKEN_ASSET_ID {
+                let base_fee = self.state.get_gas_prices().await?.fee(&tx.gas_cost());
+                anyhow::ensure!(
+                    fee.amount() >= base_fee.amount(),
+                    "fee must be greater than or equal to the transaction base price (supplied: {}, base: {})",
+                    fee.amount(),
+                    base_fee.amount(),
+                );
+            }
+            for transfer in tx.transfers() {
+                for nullifier in transfer.body.nullifiers {
+                    self.state.check_nullifier_unspent(nullifier).await?;
+                }
+            }
+        }
+
         let tx2 = tx.clone();
         let stateless = tokio::spawn(
             async move { tx2.check_stateless(()).await }.instrument(tracing::Span::current()),
@@ -425,6 +449,13 @@ impl App {
             FeeComponent::end_epoch(&mut arc_state_tx)
                 .await
                 .expect("able to call end_epoch on Fee component");
+            pay_validator_commissions(
+                Arc::get_mut(&mut arc_state_tx)
+                    .expect("components did not retain copies of shared state"),
+                current_epoch.index,
+            )
+            .await
+            .expect("able to pay validator commissions");
 
             let mut state_tx = Arc::try_unwrap(arc_state_tx)
                 .expect("components did not retain copies of shared state");
@@ -494,6 +525,65 @@ impl App {
             // update set, signaling no change to Tendermint.
             .unwrap_or_default()
     }
+}
+
+/// Pays each active validator's commission for the epoch that is starting.
+///
+/// The staking component lowers a validator's exchange rate by its commission
+/// and queues what that commission amounts to; this mints it, as a public
+/// note, to the address the validator named in its definition. A commission
+/// share addressed to the community pool is not minted: this chain has none.
+async fn pay_validator_commissions<S: StateWrite>(mut state: S, epoch_index: u64) -> Result<()> {
+    use quartz_shielded_pool::component::NoteManager as _;
+    use quartz_stake::{component::validator_handler::ValidatorDataRead as _, funding_stream::Recipient};
+
+    let Some(queue) = quartz_stake::StateReadExt::get_funding_queue(&state) else {
+        return Ok(());
+    };
+    let base_rate = quartz_stake::StateReadExt::get_current_base_rate(&state).await?;
+    for (identity_key, funding_streams, delegation_tokens) in queue {
+        let Some(validator_rate) = state.get_prev_validator_rate(&identity_key).await else {
+            continue;
+        };
+        for stream in funding_streams.iter() {
+            let amount = stream.reward_amount(
+                base_rate.base_reward_rate,
+                validator_rate.validator_exchange_rate,
+                delegation_tokens,
+            );
+            // A note holds at most 64 bits; nothing near that is expected.
+            if amount == 0u64.into() || amount.value() > u64::MAX as u128 {
+                continue;
+            }
+            if let Recipient::Address(address) = stream.recipient() {
+                state
+                    .mint_note(
+                        quartz_asset::Value {
+                            amount,
+                            asset_id: *quartz_asset::STAKING_TOKEN_ASSET_ID,
+                        },
+                        &address,
+                        quartz_sct::CommitmentSource::FundingStreamReward { epoch_index },
+                    )
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The nullifiers a transaction would spend, or none if it does not decode.
+pub fn transaction_nullifiers(tx_bytes: &[u8]) -> Vec<[u8; 32]> {
+    std::panic::catch_unwind(|| Transaction::decode(tx_bytes))
+        .ok()
+        .and_then(Result::ok)
+        .map(|tx| {
+            tx.transfers()
+                .flat_map(|transfer| transfer.body.nullifiers)
+                .map(|nullifier| nullifier.to_bytes())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[async_trait]

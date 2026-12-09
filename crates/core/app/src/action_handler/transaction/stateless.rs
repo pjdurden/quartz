@@ -14,6 +14,29 @@ pub(super) fn transfer_count_is_valid(tx: &Transaction) -> Result<()> {
     tx.check_transfer_count()
 }
 
+/// The most staking and validator actions one transaction may carry.
+///
+/// These actions are cheap to make and each costs every validator state
+/// reads and writes, so their number is bounded like that of transfers.
+pub const MAX_PUBLIC_ACTIONS_PER_TRANSACTION: usize = 8;
+
+pub(super) fn public_action_count_is_valid(tx: &Transaction) -> Result<()> {
+    let n = tx.actions().count() - tx.transfers().count();
+    anyhow::ensure!(
+        n <= MAX_PUBLIC_ACTIONS_PER_TRANSACTION,
+        "a transaction may carry at most {MAX_PUBLIC_ACTIONS_PER_TRANSACTION} staking and \
+         validator actions, found {n}"
+    );
+    Ok(())
+}
+
+/// Every transaction carries a memo ciphertext, so that those with a message
+/// and those without look alike.
+pub(super) fn memo_is_present(tx: &Transaction) -> Result<()> {
+    anyhow::ensure!(tx.memo().is_some(), "a transaction must carry a memo");
+    Ok(())
+}
+
 use crate::app::MAX_TRANSACTION_SIZE_BYTES as MAX_TRANSACTION_SIZE;
 
 pub(super) fn size_is_valid(tx: &Transaction) -> Result<()> {

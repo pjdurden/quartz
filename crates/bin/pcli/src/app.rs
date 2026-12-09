@@ -159,14 +159,9 @@ impl App {
                     state.register_denom(&token.denom().base_denom().denom);
                 }
             }
-            // What is still unnamed (unbonding tokens in a wallet restored
-            // from its seed phrase) can only be asked for one by one, which
-            // does tell the node that this wallet holds them.
-            for id in state.unnamed_assets() {
-                if let Ok(Some(metadata)) = node.asset_metadata(id).await {
-                    state.register_denom(&metadata.base_denom().denom);
-                }
-            }
+            // Anything still unnamed is shown by its id. Asking the node for
+            // one asset's name would tell it that this wallet holds it, and
+            // anyone can send a wallet a token made to be recognised that way.
         }
         self.save_state()
     }
@@ -182,7 +177,10 @@ impl App {
         Ok(ChainContext {
             chain_id,
             gas_prices: node.gas_prices().await?,
-            expiry_height: 0,
+            // A transaction that a node holds back must not be usable long
+            // afterwards. The height is rounded so that it says little about
+            // when exactly this wallet last synced.
+            expiry_height: (self.state()?.next_height() / 100 + 4) * 100,
         })
     }
 

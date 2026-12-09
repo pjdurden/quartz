@@ -338,14 +338,21 @@ pub trait EpochHandler: StateWriteExt + ConsensusIndexRead {
             "computing base rate for the upcoming epoch"
         );
 
-        let base_reward_rate =
-            U128x128::ratio(issuance_budget_for_epoch, total_active_stake_previous_epoch)
-                .expect("total active stake is nonzero");
-        let base_reward_rate: Amount = (base_reward_rate * *BPS_SQUARED_SCALING_FACTOR)
-            .expect("base reward rate is around one")
-            .round_down()
-            .try_into()
-            .expect("rounded to an integral value");
+        // With no active stake (every active validator left in this epoch)
+        // there is nobody to reward: the rate is zero, and the epoch still
+        // ends so that waiting validators can be promoted.
+        let base_reward_rate: Amount = if total_active_stake_previous_epoch == Amount::zero() {
+            Amount::zero()
+        } else {
+            let ratio =
+                U128x128::ratio(issuance_budget_for_epoch, total_active_stake_previous_epoch)
+                    .expect("total active stake is nonzero");
+            (ratio * *BPS_SQUARED_SCALING_FACTOR)
+                .expect("base reward rate is around one")
+                .round_down()
+                .try_into()
+                .expect("rounded to an integral value")
+        };
         tracing::debug!(%base_reward_rate, "base reward rate for the upcoming epoch");
 
         let next_base_rate = prev_base_rate.next_epoch(base_reward_rate);
@@ -496,7 +503,7 @@ pub trait EpochHandler: StateWriteExt + ConsensusIndexRead {
                     // at time, CometBFT has an upper limit of around 2^60 - 1.
                     // This means that there is an upper bound on the maximum possible issuance
                     // at around 10^12 units of staking tokens.
-                    power: ((*power).value() as u64).try_into()?,
+                    power: u64::try_from((*power).value())?.try_into()?,
                 })
             })
             .collect::<Result<Vec<_>>>()?;

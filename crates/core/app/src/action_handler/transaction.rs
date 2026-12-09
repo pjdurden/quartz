@@ -16,7 +16,10 @@ mod stateful;
 mod stateless;
 
 use self::stateful::tx_parameters_historical_check;
-use stateless::{balance_is_zero, size_is_valid, transfer_count_is_valid};
+use stateless::{
+    balance_is_zero, memo_is_present, public_action_count_is_valid, size_is_valid,
+    transfer_count_is_valid,
+};
 
 #[async_trait]
 impl AppActionHandler for Transaction {
@@ -29,6 +32,8 @@ impl AppActionHandler for Transaction {
         // refused before any proof is checked.
         size_is_valid(self)?;
         transfer_count_is_valid(self)?;
+        public_action_count_is_valid(self)?;
+        memo_is_present(self)?;
         // The balance rule is public: the actions must release exactly the
         // fee. Shielded value only enters or leaves through the declared
         // public amounts of transfers, whose proofs are checked below.

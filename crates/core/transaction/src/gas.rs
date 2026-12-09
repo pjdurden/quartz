@@ -85,7 +85,12 @@ impl GasCost for UndelegateClaim {
 
 impl GasCost for ValidatorDefinition {
     fn gas_cost(&self) -> Gas {
-        // Includes an ML-DSA signature check.
-        plain(self.encode_to_vec().len(), 500)
+        // Includes two ML-DSA signature checks, and leaves a validator
+        // record in the state for good: priced like a payment, so that
+        // filling the validator list is not cheap.
+        Gas {
+            execution: 180_000,
+            ..plain(self.encode_to_vec().len(), 1_000)
+        }
     }
 }

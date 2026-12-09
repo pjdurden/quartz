@@ -16,6 +16,12 @@ use crate::{app::App, metrics};
 pub struct Mempool {
     queue: mpsc::Receiver<Message<Request, Response, tower::BoxError>>,
     storage: Storage,
+    /// Nullifiers of the transactions accepted since the last block, so that
+    /// a second transaction spending the same note is refused instead of
+    /// filling the mempool with transactions of which only one can succeed.
+    pending_nullifiers: std::collections::HashSet<[u8; 32]>,
+    /// The state version the pending set belongs to.
+    pending_version: u64,
 }
 
 impl Mempool {
@@ -23,7 +29,12 @@ impl Mempool {
         storage: Storage,
         queue: mpsc::Receiver<Message<Request, Response, tower::BoxError>>,
     ) -> Self {
-        Self { queue, storage }
+        Self {
+            queue,
+            storage,
+            pending_nullifiers: Default::default(),
+            pending_version: u64::MAX,
+        }
     }
 
     pub async fn check_tx(&mut self, req: Request) -> Result<Response, tower::BoxError> {
@@ -39,11 +50,33 @@ impl Mempool {
 
         let mut app = App::new(self.storage.latest_snapshot());
 
+        // After each block the consensus engine re-checks what is left in
+        // its mempool, which rebuilds the pending set.
+        let version = self.storage.latest_version();
+        if version != self.pending_version {
+            self.pending_nullifiers.clear();
+            self.pending_version = version;
+        }
+        let nullifiers = crate::app::transaction_nullifiers(tx_bytes.as_ref());
+        let conflict = matches!(kind, CheckTxKind::New)
+            && nullifiers
+                .iter()
+                .any(|nullifier| self.pending_nullifiers.contains(nullifier));
+
         // Judge the transaction as the next block will.
-        let checked = match app.check_as_of_next_height().await {
-            Ok(()) => app.deliver_tx_bytes(tx_bytes.as_ref()).await,
-            Err(e) => Err(e),
+        let checked = if conflict {
+            Err(anyhow::anyhow!(
+                "another pending transaction already spends one of these notes"
+            ))
+        } else {
+            match app.check_as_of_next_height().await {
+                Ok(()) => app.deliver_tx_bytes(tx_bytes.as_ref()).await,
+                Err(e) => Err(e),
+            }
         };
+        if checked.is_ok() {
+            self.pending_nullifiers.extend(nullifiers);
+        }
         match checked {
             Ok(events) => {
                 let elapsed = start.elapsed();

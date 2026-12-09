@@ -318,8 +318,11 @@ impl<'a> Planner<'a> {
                     // Merging these notes would cost more than they hold.
                     continue;
                 }
+                // The fee comes out of the largest pairs first (the last
+                // ones), so that it is normally a single transfer's public
+                // amount and no pair of small notes has its sum published.
                 let mut specs = Vec::new();
-                for pair in pairs {
+                for pair in pairs.into_iter().rev() {
                     let sum = pair.iter().map(|r| r.amount() as u128).sum::<u128>();
                     let pub_out = sum.min(fee_left);
                     fee_left -= pub_out;
@@ -572,13 +575,37 @@ impl<'a> Planner<'a> {
         // Two notes per transfer. Each transfer first releases what is still
         // owed publicly, then pays the payee, and returns the rest as change.
         // Only the last transfer can have all three, and it has two outputs.
+        //
+        // A transfer's public amount is visible to everyone. If it equalled
+        // the sum of the transfer's two notes, that sum would be public too,
+        // and someone who sent us notes of chosen amounts could find our
+        // transaction by it. So when several transfers share the public
+        // amount, it is split between them at random, leaving each transfer
+        // some change wherever the notes allow.
+        let pair_sums: Vec<u128> = selected
+            .chunks(2)
+            .map(|pair| pair.iter().map(|r| r.amount() as u128).sum())
+            .collect();
         let mut specs = Vec::new();
-        for pair in selected.chunks(2) {
-            let mut left: u128 = pair.iter().map(|r| r.amount() as u128).sum();
+        for (index, pair) in selected.chunks(2).enumerate() {
+            let mut left: u128 = pair_sums[index];
             let mut spec = TransferSpec::empty(asset_id);
             spec.inputs = pair.to_vec();
 
-            let pub_out = left.min(pub_left);
+            let later: u128 = pair_sums[index + 1..].iter().sum();
+            let lowest = pub_left.saturating_sub(later);
+            let mut highest = left.min(pub_left);
+            if highest == left && lowest < highest {
+                highest -= 1;
+            }
+            let pub_out = if lowest == highest {
+                lowest
+            } else {
+                use rand_core::RngCore as _;
+                let mut rng = rand_core::OsRng;
+                let random = ((rng.next_u64() as u128) << 64) | rng.next_u64() as u128;
+                lowest + random % (highest - lowest + 1)
+            };
             pub_left -= pub_out;
             left -= pub_out;
             spec.pub_out = pub_out as u64;

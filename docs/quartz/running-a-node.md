@@ -55,7 +55,16 @@ On the machine that prepares the launch:
 
 The result is one directory per validator under `~/.quartz/network_data`
 (`node0`, `node1`, ...). Copy each to its machine. Every directory contains
-that validator's secrets:
+that validator's secrets.
+
+`pd network generate` makes every validator's keys on the machine it runs
+on, so whoever runs it could sign for the whole initial set. That is fine
+for a test network. For a network that matters, generate it with a single
+validator you control and have the other validators join afterwards
+("Become a validator" below): their keys then never leave their machines.
+
+The genesis supply is limited to about 576 billion whole tokens (2^59 of the
+smallest unit), because the consensus engine caps total voting power.
 
 | File | What it is |
 |---|---|
@@ -109,6 +118,17 @@ enough stake delegated to rank within the active validator limit:
 To change the definition later, edit the file, increase `sequence_number`,
 and upload it again.
 
+To change the consensus key, upload a definition made with the new
+`priv_validator_key.json`, but keep the node signing with the old key until
+the epoch ends: the chain hands the new key to the consensus engine at the
+epoch boundary, and it takes effect two blocks later. Switch the node's key
+file then. Never run both keys at once on two nodes.
+
+A validator that signs two different blocks at one height is slashed and
+removed for good, whatever state it is in when the proof arrives. Evidence
+is accepted for as long as stake can still be unbonding (the unbonding delay
+less one epoch).
+
 ## Wallet
 
     pcli init                         # new wallet; --seed-phrase-stdin to restore
@@ -158,6 +178,10 @@ agree on the version and the height among themselves.
 5. Start `pd` without `--halt-height`, then `cometbft-quartz`. The chain
    continues from block `H + 1` once validators with more than two thirds of
    the stake are back.
+
+Do not start the new version before the node has stopped at `H`: `pd` does
+not check the height, and a node that applies new rules to an earlier block
+disagrees with the rest and has to resync.
 
 A validator that does not set the halt height keeps running the old rules
 and will disagree with the others from `H + 1`; it must then stop, upgrade

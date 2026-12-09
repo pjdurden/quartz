@@ -142,7 +142,14 @@ pub trait ValidatorManager: StateWrite {
         // Validator state transitions are usually triggered by an epoch transition. The exception
         // to this rule is when a validator exits the active set. In this case, we want to end the
         // current epoch early in order to hold that validator transitions happen at epoch boundaries.
-        if let (Active, Defined | Disabled | Jailed | Tombstoned) = (old_state, new_state) {
+        // A slash for misbehavior also ends the epoch, whatever state the
+        // validator was in: the penalty reaches the exchange rate when the
+        // epoch ends, and nobody should get to leave at the old rate meanwhile.
+        if matches!(
+            (old_state, new_state),
+            (Active, Defined | Disabled | Jailed | Tombstoned)
+                | (Defined | Disabled | Inactive | Jailed, Tombstoned)
+        ) {
             tracing::info!("signaling early epoch end as a result of validator state transition");
             self.set_end_epoch_flag();
         }
@@ -244,6 +251,12 @@ pub trait ValidatorManager: StateWrite {
                 // validator has already had the maximum slashing penalty
                 // applied.
                 self.set_validator_bonding_state(identity_key, Unbonded);
+
+                // End-of-epoch processing is what applies the penalty to the
+                // exchange rate, and it only visits indexed validators. A
+                // validator slashed while outside the index (jailed, disabled)
+                // is put there for this one pass; the pass removes it again.
+                self.add_consensus_set_index(identity_key);
 
                 tracing::info!(
                     misbehavior_penalty,

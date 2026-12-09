@@ -41,6 +41,10 @@ pub(crate) fn check_action_amount(
     amount: quartz_num::Amount,
 ) -> anyhow::Result<quartz_num::Amount> {
     anyhow::ensure!(
+        amount.value() > 0,
+        "a staking action cannot be for a zero amount"
+    );
+    anyhow::ensure!(
         amount.value() <= MAX_ACTION_AMOUNT,
         "amount {amount} is larger than a staking action allows"
     );

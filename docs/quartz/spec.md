@@ -314,9 +314,16 @@ An unused output slot carries a commitment to a zero-value note with a random ow
 a ciphertext of random bytes of the same length (with a well-formed KEM ciphertext to a
 throwaway key), so observers cannot tell how many real outputs a transfer has.
 
-A transaction has at most one memo: a fixed 1696-byte ciphertext (1248-byte return
-address, 432 bytes of text, 16-byte tag) under a random `memo_key`. Transactions without
-a memo omit it.
+Every transaction carries one memo ciphertext: 1696 bytes (1248-byte return address,
+432 bytes of UTF-8 text padded with zeros, 16-byte tag), ChaCha20-Poly1305 with a zero
+nonce under `memo_aead_key`. `memo_key` is 32 random bytes chosen per transaction and
+carried in every real output's payload, so every recipient of the transaction can read
+the memo. The memo is required by consensus, so that transactions with and without a
+message look alike: with no text, the memo is blank and its return address belongs to
+a key generated for the purpose and discarded. The return address is whatever the
+sender wrote; nothing proves it is the payer's. The chain copies the memo ciphertext
+into each of the transaction's outputs in the compact block (`Output.memo`), so wallets
+read memos while scanning and never ask a node for a specific transaction.
 
 Scanning cost is one decapsulation per output on chain. Fuzzy message detection is
 removed.
@@ -331,7 +338,7 @@ to confirm against current literature.
 A transaction is:
 
 - body: chain id, expiry height, fee, a list of **transfers**, a list of **public
-  actions**, optional memo ciphertext;
+  actions**, a memo ciphertext (section 7);
 - one proof per transfer.
 
 A transfer is the public inputs of section 6.1 (without `binding`) plus its two
@@ -355,7 +362,7 @@ Validity:
 3. **Balance**, per asset: the sum of `pub_out - pub_in` over the transfers of that asset
    equals what the public actions consume minus what they produce, plus the fee for the
    staking token. All of these amounts are public.
-4. The fee is paid in the staking token (the chain parameters can list other fee
+4. The transaction has a memo and at most 8 public actions. The fee is paid in the staking token (the chain parameters can list other fee
    assets; the genesis that `pd network generate` writes lists none) and meets the gas
    price. Every transaction
    contains at least one transfer and at most four.
@@ -365,7 +372,13 @@ Validity:
 
 The mempool and proposal checks judge a transaction as of the block it would enter
 (committed height plus one), so a transaction that would fail in the block for its
-expiry height or epoch is never proposed.
+expiry height or epoch is never proposed. Before any proof is verified, the fee is
+compared with the gas price and the nullifiers with the spent set. A node's mempool
+also refuses a transaction that spends a note another pending transaction spends.
+
+Wallets set an expiry height a few hundred blocks ahead, rounded to a multiple of 100.
+When several transfers of a transaction share a public amount, the wallet splits it
+between them at random, so that no transfer publishes the sum of its two input notes.
 
 An ordinary payment is one transfer with `pub_in = 0` and `pub_out = fee`.
 
@@ -409,6 +422,26 @@ commitments:
 | ValidatorDefinition | none | fee transfer only |
 
 Amounts and validators in these actions are public, as they already are in Penumbra.
+Amounts are at least 1. A validator definition is charged like a payment (180,000 units
+of execution), since it leaves a permanent record.
+
+Differences from Penumbra in slashing and rewards:
+
+- A validator is slashed for double-signing in whatever state it is (also jailed or
+  disabled). The slash ends the epoch, so the penalty reaches the exchange rate in the
+  same block, and the validator's pool is processed at that epoch end even though it is
+  outside the consensus set.
+- A claim against a pool that is already unbonded includes the penalty of the current
+  epoch, unless the token's own unbonding delay had already run out, in which case it
+  is judged as of the height at which that delay ended.
+- Uptime is counted against whichever of the validator's consensus keys appears in the
+  commit, so a key rotation (which the consensus engine applies only after the epoch
+  ends) is not counted as downtime.
+- Commission is paid at each epoch end by minting a public note to the address in the
+  validator's funding stream. Fees are burned.
+- The genesis sets the evidence age limit to the unbonding delay less one epoch, and
+  `pd network generate` refuses a supply above 2^59 of the smallest unit (the consensus
+  engine caps total voting power at 2^60 - 1).
 The Penumbra proofs attached to `UndelegateClaim` are removed; the conversion is checked
 in the clear.
 

@@ -158,13 +158,30 @@ pub trait ValidatorUptimeTracker: StateWrite {
         height: u64,
     ) -> anyhow::Result<()> {
         let addr = validator_address(&consensus_key);
-        let voted = did_address_vote
-            .get(&addr)
-            .cloned()
-            // If the height is `1`, then the `LastCommitInfo` refers to the genesis block,
-            // which has no signers -- so we'll mark all validators as having signed.
-            // https://github.com/penumbra-zone/penumbra/issues/1050
-            .unwrap_or(height == 1);
+        let voted = match did_address_vote.get(&addr) {
+            Some(voted) => *voted,
+            None => {
+                // The validator's current key is not in this commit. After a
+                // key rotation the consensus engine keeps using the previous
+                // key until the epoch ends, so look for any key in the commit
+                // that belongs to this validator before counting a miss.
+                let mut earlier_key_vote = None;
+                for (address, voted) in did_address_vote {
+                    let Some(key) = self.lookup_consensus_key_by_comet_address(address).await
+                    else {
+                        continue;
+                    };
+                    if self.lookup_identity_key_by_consensus_key(&key).await == Some(identity_key)
+                    {
+                        earlier_key_vote = Some(earlier_key_vote.unwrap_or(false) || *voted);
+                    }
+                }
+                // If the height is `1`, then the `LastCommitInfo` refers to the genesis block,
+                // which has no signers -- so we'll mark all validators as having signed.
+                // https://github.com/penumbra-zone/penumbra/issues/1050
+                earlier_key_vote.unwrap_or(height == 1)
+            }
+        };
 
         tracing::debug!(
             ?voted,

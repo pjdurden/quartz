@@ -260,6 +260,29 @@ impl NetworkConfig {
     pub(crate) fn make_genesis(
         app_state: quartz_app::genesis::Content,
     ) -> anyhow::Result<Genesis<quartz_app::genesis::AppState>> {
+        // Voting power is counted in the smallest unit and the consensus
+        // engine caps the total at 2^60 - 1. Keep the whole supply under half
+        // of that, so that no amount of delegation, with room for issuance,
+        // can reach a cap that would stop the chain.
+        const MAX_GENESIS_SUPPLY: u128 = 1 << 59;
+        let mut supply: u128 = 0;
+        for allocation in &app_state.shielded_pool_content.allocations {
+            supply = supply.saturating_add(u128::from(allocation.amount()));
+        }
+        anyhow::ensure!(
+            supply <= MAX_GENESIS_SUPPLY,
+            "the genesis allocations add up to {supply} of the smallest unit; the most a \
+             chain can start with is {MAX_GENESIS_SUPPLY} (about 576 billion whole tokens)"
+        );
+
+        // Evidence of misbehavior must not be accepted after the stake behind
+        // it could have been withdrawn. Unbonding is counted from the start of
+        // the epoch in which it began, so the shortest real delay is the
+        // unbonding delay less one epoch.
+        let unbonding_delay = app_state.stake_content.stake_params.unbonding_delay;
+        let epoch_duration = app_state.sct_content.sct_params.epoch_duration;
+        let evidence_max_age_blocks = unbonding_delay.saturating_sub(epoch_duration).max(1);
+
         // Use now as genesis time
         let genesis_time = Time::from_unix_timestamp(
             SystemTime::now()
@@ -292,11 +315,10 @@ impl NetworkConfig {
                     time_iota_ms: 500,
                 },
                 evidence: tendermint::evidence::Params {
-                    // We should keep this in approximate sync with the recommended default for
-                    // `StakeParameters::unbonding_delay`, this is roughly a week.
-                    max_age_num_blocks: 130000,
-                    // Similarly, we set the max age duration for evidence to be a little over a week.
-                    max_age_duration: tendermint::evidence::Duration(Duration::from_secs(650000)),
+                    max_age_num_blocks: evidence_max_age_blocks,
+                    // Evidence expires only once it is older than both limits,
+                    // so the time limit is kept short and the block count rules.
+                    max_age_duration: tendermint::evidence::Duration(Duration::from_secs(1)),
                     // 1MB. Evidence of a light client attack carries a commit and
                     // a validator set, about 5.4KB per validator.
                     max_bytes: 1024 * 1024,

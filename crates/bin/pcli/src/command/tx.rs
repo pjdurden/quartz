@@ -92,9 +92,10 @@ impl TxCmd {
                         break;
                     }
                     merged_any = true;
-                    for plan in plans {
-                        app.submit(plan).await?;
-                    }
+                    // One transaction per sync: transactions planned together
+                    // name the same tree root, which would link them.
+                    let plan = plans.into_iter().next().expect("not empty");
+                    app.submit(plan).await?;
                 }
                 if merged_any {
                     println!("Done: the wallet's notes are merged.");
@@ -221,6 +222,15 @@ async fn claim_all(app: &mut App) -> anyhow::Result<()> {
         .stake_params
         .context("the node returned no staking parameters")?
         .unbonding_delay;
+
+    // A wallet restored from its seed phrase holds unbonding tokens it has
+    // no names for. Claiming is public anyway, so ask the node here.
+    for id in app.state()?.unnamed_assets() {
+        if let Ok(Some(metadata)) = node.asset_metadata(id).await {
+            app.state()?
+                .register_denom(&metadata.base_denom().denom);
+        }
+    }
 
     // The unbonding tokens the wallet holds, oldest first.
     let mut tokens: Vec<UnbondingToken> = {
