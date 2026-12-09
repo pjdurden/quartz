@@ -1,8 +1,8 @@
 use anyhow::anyhow;
-use penumbra_sdk_keys::Address;
-use penumbra_sdk_proto::{core::transaction::v1 as pbt, DomainType};
-use penumbra_sdk_txhash::{EffectHash, EffectingData};
 use quartz_crypto::encrypt::{Memo, MEMO_CIPHERTEXT_SIZE, MEMO_TEXT_SIZE};
+use quartz_keys::Address;
+use quartz_proto::{core::transaction::v1 as pbt, DomainType};
+use quartz_txhash::{EffectHash, EffectingData};
 
 pub const MEMO_CIPHERTEXT_LEN_BYTES: usize = MEMO_CIPHERTEXT_SIZE;
 /// The longest memo text, in bytes.
@@ -100,7 +100,7 @@ impl From<MemoCiphertext> for pbt::MemoCiphertext {
 
 #[cfg(test)]
 mod tests {
-    use penumbra_sdk_keys::test_keys;
+    use quartz_keys::test_keys;
 
     use super::*;
 

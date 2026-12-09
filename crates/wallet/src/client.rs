@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context};
 use futures::StreamExt as _;
-use penumbra_sdk_asset::asset;
-use penumbra_sdk_compact_block::CompactBlock;
-use penumbra_sdk_fee::GasPrices;
-use penumbra_sdk_proto::{
+use quartz_asset::asset;
+use quartz_compact_block::CompactBlock;
+use quartz_fee::GasPrices;
+use quartz_proto::{
     core::{
         app::v1::{self as pb_app, query_service_client::QueryServiceClient as AppClient},
         component::{
@@ -41,10 +41,10 @@ use penumbra_sdk_proto::{
         BroadcastTxSyncRequest, GetStatusRequest, GetTxRequest,
     },
 };
-use penumbra_sdk_sct::{epoch::Epoch, Nullifier};
-use penumbra_sdk_stake::{rate::RateData, validator, IdentityKey, Penalty};
-use penumbra_sdk_transaction::{memo::MemoCiphertext, Transaction};
-use penumbra_sdk_txhash::TransactionId;
+use quartz_sct::{epoch::Epoch, Nullifier};
+use quartz_stake::{rate::RateData, validator, IdentityKey, Penalty};
+use quartz_transaction::{memo::MemoCiphertext, Transaction};
+use quartz_txhash::TransactionId;
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 
 use crate::state::{MemoRecord, WalletState};
@@ -359,7 +359,7 @@ impl NodeClient {
     /// transactions of each block that created such a note. Returns how many
     /// memos were found.
     pub async fn fetch_memos(&self, state: &mut WalletState) -> anyhow::Result<usize> {
-        use penumbra_sdk_sct::CommitmentSource;
+        use quartz_sct::CommitmentSource;
         use std::collections::BTreeMap;
 
         // Group the notes that could have a memo by the block that created them.

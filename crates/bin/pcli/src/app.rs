@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Context as _;
-use penumbra_sdk_keys::SpendKey;
-use penumbra_sdk_transaction::UnprovenTransaction;
-use penumbra_sdk_txhash::TransactionId;
-use penumbra_sdk_wallet::{ChainContext, NodeClient, Planner, WalletState};
+use quartz_keys::SpendKey;
+use quartz_transaction::UnprovenTransaction;
+use quartz_txhash::TransactionId;
+use quartz_wallet::{ChainContext, NodeClient, Planner, WalletState};
 
 use crate::config::{PcliConfig, CONFIG_FILE};
 use crate::format::format_value;
@@ -147,7 +147,7 @@ impl App {
     /// Runs `plan` with a planner for this wallet.
     pub async fn plan<T>(
         &mut self,
-        plan: impl FnOnce(&Planner<'_>) -> Result<T, penumbra_sdk_wallet::PlanError>,
+        plan: impl FnOnce(&Planner<'_>) -> Result<T, quartz_wallet::PlanError>,
     ) -> anyhow::Result<T> {
         let chain = self.chain_context().await?;
         let spend_key = self.spend_key()?.clone();

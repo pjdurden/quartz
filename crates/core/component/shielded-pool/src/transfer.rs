@@ -5,16 +5,16 @@
 //! and outputs are filled with dummies that are indistinguishable on chain.
 
 use anyhow::{anyhow, ensure, Context};
-use penumbra_sdk_asset::{asset, Balance, Value};
-use penumbra_sdk_proto::{core::component::shielded_pool::v1 as pb, DomainType};
-use penumbra_sdk_sct::Nullifier;
-use penumbra_sdk_tct as tct;
-use penumbra_sdk_txhash::{EffectHash, EffectingData};
+use quartz_asset::{asset, Balance, Value};
 use quartz_crypto::encrypt::{NotePlaintext, OutputCiphertext};
 use quartz_crypto::transfer::{
     self as proof, InputWitness, OutputWitness, TransferProof, TransferPublic, TransferWitness,
 };
 use quartz_crypto::{Address, Digest};
+use quartz_proto::{core::component::shielded_pool::v1 as pb, DomainType};
+use quartz_sct::Nullifier;
+use quartz_tct as tct;
+use quartz_txhash::{EffectHash, EffectingData};
 use rand_core::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 
@@ -382,7 +382,7 @@ impl UnprovenTransfer {
 
 #[cfg(test)]
 mod tests {
-    use penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID;
+    use quartz_asset::STAKING_TOKEN_ASSET_ID;
     use rand_core::OsRng;
 
     use super::*;

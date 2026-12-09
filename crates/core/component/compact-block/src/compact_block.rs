@@ -1,13 +1,13 @@
 use std::convert::TryFrom;
 
 use anyhow::Result;
-use penumbra_sdk_fee::GasPrices;
-use penumbra_sdk_proto::{
+use quartz_fee::GasPrices;
+use quartz_proto::{
     core::component::compact_block::v1::CompactBlockRangeResponse,
-    penumbra::core::component::compact_block::v1 as pb, DomainType,
+    quartz::core::component::compact_block::v1 as pb, DomainType,
 };
-use penumbra_sdk_sct::Nullifier;
-use penumbra_sdk_tct::builder::{block, epoch};
+use quartz_sct::Nullifier;
+use quartz_tct::builder::{block, epoch};
 use serde::{Deserialize, Serialize};
 
 use super::StatePayload;

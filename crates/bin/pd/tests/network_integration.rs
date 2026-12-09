@@ -6,9 +6,9 @@
 
 use assert_cmd::Command;
 use http::StatusCode;
-use penumbra_sdk_proto::FILE_DESCRIPTOR_SET;
 use predicates::prelude::*;
 use prost_reflect::{DescriptorPool, ServiceDescriptor};
+use quartz_proto::FILE_DESCRIPTOR_SET;
 use regex::Regex;
 use rstest::rstest;
 use url::Url;
@@ -22,10 +22,10 @@ use url::Url;
 #[case(r"^pd_async_sleep_drift_microseconds \d+")]
 #[case(r"^pd_process_cpu_seconds_total \d+")]
 #[case(r"^pd_process_open_fds \d+")]
-#[case(r#"^penumbra_stake_missed_blocks\{identity_key=".*"\} \d+"#)]
-#[case(r"^penumbra_funding_streams_total_processing_time_milliseconds_count_milliseconds \d+")]
-#[case(r"^penumbra_dex_path_search_duration_seconds_count_seconds \d+")]
-#[case(r"^penumbra_dex_path_search_relax_path_duration_seconds_count_seconds \d+")]
+#[case(r#"^quartz_stake_missed_blocks\{identity_key=".*"\} \d+"#)]
+#[case(r"^quartz_funding_streams_total_processing_time_milliseconds_count_milliseconds \d+")]
+#[case(r"^quartz_dex_path_search_duration_seconds_count_seconds \d+")]
+#[case(r"^quartz_dex_path_search_relax_path_duration_seconds_count_seconds \d+")]
 #[tokio::test]
 #[ignore]
 /// Confirm that prometheus metrics are being exported for scraping.
@@ -34,7 +34,7 @@ use url::Url;
 /// for the preview environment post-deploy.
 async fn confirm_metrics_emission(#[case] pattern: &str) -> anyhow::Result<()> {
     let client = reqwest::Client::new();
-    let metrics_url = std::env::var("PENUMBRA_NODE_PD_METRICS_URL")
+    let metrics_url = std::env::var("QUARTZ_NODE_PD_METRICS_URL")
         .unwrap_or("http://localhost:9000/metrics".to_string());
     let r = client.get(metrics_url).send().await?;
     let status = r.status();
@@ -56,8 +56,7 @@ async fn confirm_metrics_emission(#[case] pattern: &str) -> anyhow::Result<()> {
 /// an intermediate reverse-proxy is not required.
 async fn check_cors_headers() -> anyhow::Result<()> {
     let client = reqwest::Client::new();
-    let pd_url =
-        std::env::var("PENUMBRA_NODE_PD_URL").unwrap_or("http://localhost:8080".to_string());
+    let pd_url = std::env::var("QUARTZ_NODE_PD_URL").unwrap_or("http://localhost:8080".to_string());
     let r = client.get(pd_url).send().await?;
     assert_eq!(r.headers().get("access-control-allow-origin").unwrap(), "*");
     assert_eq!(
@@ -76,8 +75,7 @@ async fn check_cors_headers() -> anyhow::Result<()> {
 /// See GH4139 for context.
 async fn check_minifront_http_ok() -> anyhow::Result<()> {
     let client = reqwest::Client::new();
-    let pd_url =
-        std::env::var("PENUMBRA_NODE_PD_URL").unwrap_or("http://localhost:8080".to_string());
+    let pd_url = std::env::var("QUARTZ_NODE_PD_URL").unwrap_or("http://localhost:8080".to_string());
     let r = client.get(pd_url).send().await?;
     assert_eq!(r.status(), StatusCode::OK);
     Ok(())
@@ -88,7 +86,7 @@ async fn check_minifront_http_ok() -> anyhow::Result<()> {
 /// Validate that gRPC server reflection is enabled and working, by calling out
 /// to `grpcurl` and verifying that it can view methods. See GH4392 for context.
 async fn check_grpc_server_reflection() -> anyhow::Result<()> {
-    let pd_url: Url = std::env::var("PENUMBRA_NODE_PD_URL")
+    let pd_url: Url = std::env::var("QUARTZ_NODE_PD_URL")
         .unwrap_or("http://localhost:8080".to_string())
         .parse()
         .unwrap();
@@ -112,7 +110,7 @@ async fn check_grpc_server_reflection() -> anyhow::Result<()> {
     // This ensures reflection is ostensibly working, and doesn't assume
     // that the FILE_DESCRIPTOR tonic-build logic is wired up.
     let methods = vec![
-        "penumbra.core.app.v1.QueryService",
+        "quartz.core.app.v1.QueryService",
         // "grpc.reflection.v1alpha.ServerReflection",
         "grpc.reflection.v1.ServerReflection",
         "ibc.core.channel.v1.Query",
@@ -136,11 +134,11 @@ async fn check_grpc_server_reflection() -> anyhow::Result<()> {
 /// Returns a Vec<String> where each String is a fully qualified gRPC query service name,
 /// such as:
 ///
-///   - penumbra.core.component.community_pool.v1.QueryService
-///   - penumbra.view.v1.ViewService
-///   - penumbra.core.component.dex.v1.SimulationService
+///   - quartz.core.component.community_pool.v1.QueryService
+///   - quartz.view.v1.ViewService
+///   - quartz.core.component.dex.v1.SimulationService
 ///
-/// The gRPC service names are read from the [penumbra_sdk_proto] crate's [FILE_DESCRIPTOR_SET],
+/// The gRPC service names are read from the [quartz_proto] crate's [FILE_DESCRIPTOR_SET],
 /// which is exported at build time.
 fn get_all_grpc_services() -> anyhow::Result<Vec<String>> {
     // Intentionally verbose to be explicit.

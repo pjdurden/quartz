@@ -1,4 +1,4 @@
-use penumbra_sdk_proto::{penumbra::core::component::shielded_pool::v1 as pb, DomainType};
+use quartz_proto::{quartz::core::component::shielded_pool::v1 as pb, DomainType};
 use serde::{Deserialize, Serialize};
 
 mod allocation;
@@ -49,17 +49,16 @@ impl TryFrom<pb::GenesisContent> for Content {
 
 impl Default for Content {
     fn default() -> Self {
-        let allocation =
-            |amount: u128, denom: &str, address: &penumbra_sdk_keys::Address| Allocation {
-                raw_amount: amount.into(),
-                raw_denom: denom.to_string(),
-                address: address.clone(),
-            };
+        let allocation = |amount: u128, denom: &str, address: &quartz_keys::Address| Allocation {
+            raw_amount: amount.into(),
+            raw_denom: denom.to_string(),
+            address: address.clone(),
+        };
         Self {
             shielded_pool_params: ShieldedPoolParameters::default(),
             allocations: vec![
-                allocation(1000, "quartz", &penumbra_sdk_keys::test_keys::ADDRESS_0),
-                allocation(100, "quartz", &penumbra_sdk_keys::test_keys::ADDRESS_1),
+                allocation(1000, "quartz", &quartz_keys::test_keys::ADDRESS_0),
+                allocation(100, "quartz", &quartz_keys::test_keys::ADDRESS_1),
             ],
         }
     }

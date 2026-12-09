@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use anyhow::Context as _;
-use penumbra_sdk_stake::{
+use quartz_stake::{
     validator::{Validator, ValidatorToml},
     FundingStream, FundingStreams, IdentityKey,
 };

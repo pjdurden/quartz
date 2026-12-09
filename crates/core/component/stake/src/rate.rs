@@ -1,10 +1,10 @@
 //! Staking reward and delegation token exchange rates.
 
-use penumbra_sdk_num::fixpoint::U128x128;
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::core::component::stake::v1::CurrentValidatorRateResponse;
-use penumbra_sdk_proto::{penumbra::core::component::stake::v1 as pb, DomainType};
-use penumbra_sdk_sct::epoch::Epoch;
+use quartz_num::fixpoint::U128x128;
+use quartz_num::Amount;
+use quartz_proto::core::component::stake::v1::CurrentValidatorRateResponse;
+use quartz_proto::{quartz::core::component::stake::v1 as pb, DomainType};
+use quartz_sct::epoch::Epoch;
 use serde::{Deserialize, Serialize};
 
 use crate::{validator::State, FundingStream, IdentityKey};

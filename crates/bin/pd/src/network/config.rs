@@ -1,8 +1,8 @@
 use anyhow::Context;
 use directories::UserDirs;
-use penumbra_sdk_app::genesis::AppState;
-use penumbra_sdk_keys::keys::SpendKey;
+use quartz_app::genesis::AppState;
 use quartz_crypto::sign::SigningKey;
+use quartz_keys::keys::SpendKey;
 use rand::Rng;
 use rand_core::OsRng;
 use regex::{Captures, Regex};

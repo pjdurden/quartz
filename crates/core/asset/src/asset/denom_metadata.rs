@@ -6,8 +6,8 @@ use std::{
 };
 
 use anyhow::{ensure, Context};
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{penumbra::core::asset::v1 as pb, view::v1::AssetsResponse, DomainType};
+use quartz_num::Amount;
+use quartz_proto::{quartz::core::asset::v1 as pb, view::v1::AssetsResponse, DomainType};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -30,7 +30,7 @@ pub struct Metadata {
 // These are constructed by the asset registry.
 #[derive(Debug)]
 pub(super) struct Inner {
-    // The Penumbra asset ID
+    // The Quartz asset ID
     id: Id,
     base_denom: String,
     description: String,
@@ -62,7 +62,7 @@ impl From<&Inner> for pb::Metadata {
             display: inner.units[inner.display_index].denom.clone(),
             name: inner.name.clone(),
             symbol: inner.symbol.clone(),
-            penumbra_asset_id: Some(inner.id.into()),
+            quartz_asset_id: Some(inner.id.into()),
             denom_units: inner.units.clone().into_iter().map(|x| x.into()).collect(),
             images: inner.images.clone(),
             badges: inner.badges.clone(),
@@ -85,11 +85,11 @@ impl TryFrom<pb::Metadata> for Inner {
         // Compute the ID from the base denom to ensure we don't get confused.
         let id = Id::from_raw_denom(&base_denom);
         // If the ID was supplied, we should check that it's consistent with the base denom.
-        if let Some(supplied_id) = value.penumbra_asset_id {
+        if let Some(supplied_id) = value.quartz_asset_id {
             let supplied_id = Id::try_from(supplied_id)?;
             ensure!(
                 id == supplied_id,
-                "denom metadata has mismatched penumbra asset ID"
+                "denom metadata has mismatched quartz asset ID"
             );
         }
 

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use penumbra_sdk_proto::{penumbra::core::component::stake::v1 as pb, DomainType};
+use quartz_proto::{quartz::core::component::stake::v1 as pb, DomainType};
 use serde::{Deserialize, Serialize};
 use tendermint::PublicKey;
 

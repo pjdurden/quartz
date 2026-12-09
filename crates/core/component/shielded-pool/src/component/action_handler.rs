@@ -4,12 +4,12 @@ use anyhow::{ensure, Result};
 use async_trait::async_trait;
 use cnidarium::{StateRead, StateWrite};
 use cnidarium_component::ActionHandler;
-use penumbra_sdk_proto::{DomainType as _, StateWriteProto as _};
-use penumbra_sdk_sct::component::{
+use quartz_proto::{DomainType as _, StateWriteProto as _};
+use quartz_sct::component::{
     source::SourceContext,
     tree::{SctManager, VerificationExt},
 };
-use penumbra_sdk_txhash::TransactionContext;
+use quartz_txhash::TransactionContext;
 
 use crate::{component::NoteManager, event, Transfer};
 
@@ -37,7 +37,7 @@ impl ActionHandler for Transfer {
     }
 
     async fn check_and_execute<S: StateWrite>(&self, mut state: S) -> Result<()> {
-        let source: penumbra_sdk_sct::CommitmentSource =
+        let source: quartz_sct::CommitmentSource =
             state.get_current_source().expect("source is set").into();
 
         for nullifier in self.body.nullifiers {

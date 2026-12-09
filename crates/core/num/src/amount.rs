@@ -1,4 +1,4 @@
-use penumbra_sdk_proto::{penumbra::core::num::v1 as pb, DomainType};
+use quartz_proto::{quartz::core::num::v1 as pb, DomainType};
 use serde::{Deserialize, Serialize};
 use std::{fmt::Display, iter::Sum, num::NonZeroU128, ops};
 
@@ -299,7 +299,7 @@ impl Sum for Amount {
 #[cfg(test)]
 mod test {
     use crate::Amount;
-    use penumbra_sdk_proto::penumbra::core::num::v1 as pb;
+    use quartz_proto::quartz::core::num::v1 as pb;
     use rand::RngCore;
     use rand_core::OsRng;
 

@@ -1,7 +1,7 @@
 use anyhow::anyhow;
-use penumbra_sdk_asset::Balance;
-use penumbra_sdk_proto::{core::transaction::v1 as pb, DomainType};
-use penumbra_sdk_txhash::{EffectHash, EffectingData};
+use quartz_asset::Balance;
+use quartz_proto::{core::transaction::v1 as pb, DomainType};
+use quartz_txhash::{EffectHash, EffectingData};
 use serde::{Deserialize, Serialize};
 
 /// An action performed by a Quartz transaction.
@@ -9,11 +9,11 @@ use serde::{Deserialize, Serialize};
 #[serde(try_from = "pb::Action", into = "pb::Action")]
 #[allow(clippy::large_enum_variant)]
 pub enum Action {
-    Transfer(penumbra_sdk_shielded_pool::Transfer),
-    ValidatorDefinition(penumbra_sdk_stake::validator::Definition),
-    Delegate(penumbra_sdk_stake::Delegate),
-    Undelegate(penumbra_sdk_stake::Undelegate),
-    UndelegateClaim(penumbra_sdk_stake::UndelegateClaim),
+    Transfer(quartz_shielded_pool::Transfer),
+    ValidatorDefinition(quartz_stake::validator::Definition),
+    Delegate(quartz_stake::Delegate),
+    Undelegate(quartz_stake::Undelegate),
+    UndelegateClaim(quartz_stake::UndelegateClaim),
 }
 
 impl EffectingData for Action {

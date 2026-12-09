@@ -1,5 +1,5 @@
-use penumbra_sdk_proto::{penumbra::core::component::stake::v1 as pb, DomainType};
-use penumbra_sdk_txhash::{EffectHash, EffectingData};
+use quartz_proto::{quartz::core::component::stake::v1 as pb, DomainType};
+use quartz_txhash::{EffectHash, EffectingData};
 use serde::{Deserialize, Serialize};
 
 use crate::validator::Validator;

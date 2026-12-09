@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-sct"
+name = "quartz-sct"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "SCT component implementation for Penumbra"
+description = "SCT component implementation for Quartz"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -11,8 +11,8 @@ edition = {workspace = true}
 component = [
     "cnidarium",
     "cnidarium-component",
-    "penumbra-sdk-proto/cnidarium",
-    "penumbra-sdk-proto/rpc",
+    "quartz-proto/cnidarium",
+    "quartz-proto/rpc",
     "tonic",
 ]
 default = ["std", "component"]
@@ -32,10 +32,10 @@ im = {workspace = true}
 metrics = {workspace = true}
 once_cell = {workspace = true}
 pbjson-types = {workspace = true}
-penumbra-sdk-proto = {workspace = true, default-features = false}
-penumbra-sdk-tct = {workspace = true, default-features = true}
+quartz-proto = {workspace = true, default-features = false}
+quartz-tct = {workspace = true, default-features = true}
 quartz-crypto = {workspace = true}
-penumbra-sdk-txhash = {workspace = true, default-features = false}
+quartz-txhash = {workspace = true, default-features = false}
 rand = {workspace = true}
 rand_core = {workspace = true, features = ["getrandom"]}
 serde = {workspace = true, features = ["derive"]}

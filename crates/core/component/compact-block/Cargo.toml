@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-compact-block"
+name = "quartz-compact-block"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Compact block component implementation for Penumbra"
+description = "Compact block component implementation for Quartz"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -11,16 +11,16 @@ edition = {workspace = true}
 component = [
     "cnidarium-component",
     "cnidarium",
-    "penumbra-sdk-proto/cnidarium",
+    "quartz-proto/cnidarium",
     "tonic",
     "tokio-stream",
     "tokio",
-    "penumbra-sdk-sct/component",
-    "penumbra-sdk-fee/component",
-    "penumbra-sdk-shielded-pool/component",
-    "penumbra-sdk-stake/component",
+    "quartz-sct/component",
+    "quartz-fee/component",
+    "quartz-shielded-pool/component",
+    "quartz-stake/component",
 ]
-# proving-keys = ["penumbra-sdk-proof-params/proving-keys"]
+# proving-keys = ["quartz-proof-params/proving-keys"]
 default = ["std", "component"]
 std = []
 docsrs = []
@@ -35,12 +35,12 @@ cnidarium-component = {workspace = true, optional = true, default-features = tru
 futures = {workspace = true}
 im = {workspace = true}
 metrics = {workspace = true}
-penumbra-sdk-fee = {workspace = true, default-features = false}
-penumbra-sdk-proto = {workspace = true, default-features = false}
-penumbra-sdk-sct = {workspace = true, default-features = false}
-penumbra-sdk-shielded-pool = {workspace = true, default-features = false}
-penumbra-sdk-stake = {workspace = true, default-features = false}
-penumbra-sdk-tct = {workspace = true, default-features = true}
+quartz-fee = {workspace = true, default-features = false}
+quartz-proto = {workspace = true, default-features = false}
+quartz-sct = {workspace = true, default-features = false}
+quartz-shielded-pool = {workspace = true, default-features = false}
+quartz-stake = {workspace = true, default-features = false}
+quartz-tct = {workspace = true, default-features = true}
 rand = {workspace = true}
 rand_core = {workspace = true, features = ["getrandom"]}
 serde = {workspace = true, features = ["derive"]}

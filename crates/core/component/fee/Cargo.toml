@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-fee"
+name = "quartz-fee"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Multidimensional fee implementation for Penumbra"
+description = "Multidimensional fee implementation for Quartz"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -11,9 +11,9 @@ edition = {workspace = true}
 component = [
     "cnidarium-component",
     "cnidarium",
-    "penumbra-sdk-proto/cnidarium",
+    "quartz-proto/cnidarium",
     "tonic",
-    "penumbra-sdk-proto/rpc"
+    "quartz-proto/rpc"
 ]
 default = ["std", "component"]
 std = []
@@ -28,9 +28,9 @@ cnidarium = {workspace = true, optional = true, default-features = true}
 cnidarium-component = {workspace = true, optional = true, default-features = true}
 im = {workspace = true}
 metrics = {workspace = true}
-penumbra-sdk-asset = {workspace = true, default-features = false}
-penumbra-sdk-num = {workspace = true, default-features = false}
-penumbra-sdk-proto = {workspace = true, default-features = false}
+quartz-asset = {workspace = true, default-features = false}
+quartz-num = {workspace = true, default-features = false}
+quartz-proto = {workspace = true, default-features = false}
 rand = {workspace = true}
 rand_core = {workspace = true, features = ["getrandom"]}
 serde = {workspace = true, features = ["derive"]}

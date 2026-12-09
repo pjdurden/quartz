@@ -16,8 +16,8 @@ pub use metrics::*;
 /// Registers all metrics used by this crate.
 pub fn register_metrics() {
     cnidarium::register_metrics();
-    penumbra_sdk_stake::component::register_metrics();
-    penumbra_sdk_shielded_pool::component::register_metrics();
+    quartz_stake::component::register_metrics();
+    quartz_shielded_pool::component::register_metrics();
 
     describe_counter!(
         MEMPOOL_CHECKTX_TOTAL,
@@ -26,4 +26,4 @@ pub fn register_metrics() {
     );
 }
 
-pub const MEMPOOL_CHECKTX_TOTAL: &str = "penumbra_pd_mempool_checktx_total";
+pub const MEMPOOL_CHECKTX_TOTAL: &str = "quartz_pd_mempool_checktx_total";

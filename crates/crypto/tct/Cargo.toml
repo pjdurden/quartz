@@ -1,5 +1,5 @@
 [package]
-name = "penumbra-sdk-tct"
+name = "quartz-tct"
 authors = {workspace = true}
 repository = {workspace = true}
 description = "The note commitment tree: domain types over the quartz-crypto tree"
@@ -17,7 +17,7 @@ arbitrary = []
 [dependencies]
 anyhow = {workspace = true}
 hex = {workspace = true}
-penumbra-sdk-proto = {workspace = true, default-features = true}
+quartz-proto = {workspace = true, default-features = true}
 quartz-crypto = {workspace = true}
 serde = {workspace = true, features = ["derive"]}
 thiserror = {workspace = true}

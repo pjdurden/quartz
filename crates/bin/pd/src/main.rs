@@ -18,9 +18,9 @@ use pd::{
         join::network_join,
     },
 };
-use penumbra_sdk_app::app_version::check_and_update_app_version;
-use penumbra_sdk_app::{APP_VERSION, SUBSTORE_PREFIXES};
-use penumbra_sdk_tower_trace::remote_addr;
+use quartz_app::app_version::check_and_update_app_version;
+use quartz_app::{APP_VERSION, SUBSTORE_PREFIXES};
+use quartz_tower_trace::remote_addr;
 use rand::Rng;
 use rand_core::OsRng;
 use rustls::crypto::aws_lc_rs;
@@ -125,32 +125,30 @@ async fn main() -> anyhow::Result<()> {
                 "starting pd"
             );
 
-            if penumbra_sdk_app::app::App::is_ready(storage.latest_snapshot()).await {
+            if quartz_app::app::App::is_ready(storage.latest_snapshot()).await {
                 tracing::info!("application ready to start");
             } else {
                 tracing::warn!("application is halted, refusing to start");
                 exit(0)
             }
 
-            let abci_server = tokio::task::spawn(
-                penumbra_sdk_app::server::new(storage.clone()).listen_tcp(abci_bind),
-            );
+            let abci_server =
+                tokio::task::spawn(quartz_app::server::new(storage.clone()).listen_tcp(abci_bind));
 
-            let tm_proxy = penumbra_sdk_tendermint_proxy::TendermintProxy::new(cometbft_addr);
+            let tm_proxy = quartz_tendermint_proxy::TendermintProxy::new(cometbft_addr);
 
-            let grpc_routes =
-                penumbra_sdk_app::rpc::routes(&storage, tm_proxy, enable_expensive_rpc)?
-                    .into_axum_router()
-                    .layer(
-                        ServiceBuilder::new().layer(TraceLayer::new_for_grpc().make_span_with(
-                            |req: &http::Request<_>| match remote_addr(req) {
-                                Some(remote_addr) => {
-                                    tracing::error_span!("grpc", ?remote_addr)
-                                }
-                                None => tracing::error_span!("grpc"),
-                            },
-                        )),
-                    );
+            let grpc_routes = quartz_app::rpc::routes(&storage, tm_proxy, enable_expensive_rpc)?
+                .into_axum_router()
+                .layer(
+                    ServiceBuilder::new().layer(TraceLayer::new_for_grpc().make_span_with(
+                        |req: &http::Request<_>| match remote_addr(req) {
+                            Some(remote_addr) => {
+                                tracing::error_span!("grpc", ?remote_addr)
+                            }
+                            None => tracing::error_span!("grpc"),
+                        },
+                    )),
+                );
 
             // Now we drop down a layer of abstraction, from tonic to axum, and merge handlers.
             let router = grpc_routes
@@ -175,7 +173,7 @@ async fn main() -> anyhow::Result<()> {
             let (grpc_server, acme_worker) = match grpc_auto_https {
                 Some(domain) => {
                     let (acceptor, acme_worker) =
-                        penumbra_sdk_auto_https::axum_acceptor(pd_home, domain, !acme_staging);
+                        quartz_auto_https::axum_acceptor(pd_home, domain, !acme_staging);
                     let acme_worker = tokio::spawn(acme_worker);
                     let grpc_server =
                         tokio::task::spawn(grpc_server.acceptor(acceptor).serve(make_svc));

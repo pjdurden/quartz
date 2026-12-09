@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use cnidarium::{StateRead, StateWrite};
-use penumbra_sdk_asset::asset::{self, Metadata};
-use penumbra_sdk_proto::{StateReadProto, StateWriteProto};
+use quartz_asset::asset::{self, Metadata};
+use quartz_proto::{StateReadProto, StateWriteProto};
 
 use tracing::instrument;
 

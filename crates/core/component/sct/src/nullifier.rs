@@ -1,6 +1,6 @@
-use penumbra_sdk_proto::{core::component::sct::v1 as pb, DomainType};
-use penumbra_sdk_tct::{Position, StateCommitment};
 use quartz_crypto::Digest;
+use quartz_proto::{core::component::sct::v1 as pb, DomainType};
+use quartz_tct::{Position, StateCommitment};
 use serde::{Deserialize, Serialize};
 
 /// The public tag that marks a note as spent.

@@ -2,9 +2,9 @@ use std::convert::TryFrom;
 
 use hmac::Hmac;
 use pbkdf2::pbkdf2;
-use penumbra_sdk_proto::{penumbra::core::keys::v1 as pb, DomainType};
 use quartz_crypto::keys::{bech32_decode, bech32_encode, SPEND_KEY_PREFIX};
 use quartz_crypto::Digest;
+use quartz_proto::{quartz::core::keys::v1 as pb, DomainType};
 use serde::{Deserialize, Serialize};
 
 use super::{

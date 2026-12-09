@@ -1,6 +1,6 @@
-use penumbra_sdk_proto::penumbra::core::component::shielded_pool::v1 as pb;
+use quartz_proto::quartz::core::component::shielded_pool::v1 as pb;
 
-use penumbra_sdk_proto::DomainType;
+use quartz_proto::DomainType;
 use serde::{Deserialize, Serialize};
 
 /// Parameters of the shielded pool. There are none in v1; the type is kept so

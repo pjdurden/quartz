@@ -1,9 +1,9 @@
 use anyhow::{anyhow, Context};
-use penumbra_sdk_proto::{core::component::shielded_pool::v1 as pb, DomainType};
-use penumbra_sdk_sct::Nullifier;
 use prost::Name as _;
+use quartz_proto::{core::component::shielded_pool::v1 as pb, DomainType};
+use quartz_sct::Nullifier;
 
-use penumbra_sdk_tct::StateCommitment;
+use quartz_tct::StateCommitment;
 
 // // These are sort of like the proto/domain type From impls, because
 // // we don't have separate domain types for the events (yet, possibly ever).

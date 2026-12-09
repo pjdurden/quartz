@@ -1,24 +1,23 @@
 use {
-    penumbra_sdk_app::genesis::AppState, penumbra_sdk_keys::keys::SpendKey,
-    penumbra_sdk_mock_consensus::builder::Builder,
-    penumbra_sdk_proto::penumbra::core::component::stake::v1::Validator as PenumbraValidator,
-    penumbra_sdk_shielded_pool::genesis::Allocation, penumbra_sdk_stake::DelegationToken,
-    tracing::trace,
+    quartz_app::genesis::AppState, quartz_keys::keys::SpendKey,
+    quartz_mock_consensus::builder::Builder,
+    quartz_proto::quartz::core::component::stake::v1::Validator as QuartzValidator,
+    quartz_shielded_pool::genesis::Allocation, quartz_stake::DelegationToken, tracing::trace,
 };
 
-/// Penumbra-specific extensions to the mock consensus builder.
+/// Quartz-specific extensions to the mock consensus builder.
 pub trait BuilderExt: Sized {
-    /// The error thrown by [`with_penumbra_auto_app_state`]
+    /// The error thrown by [`with_quartz_auto_app_state`]
     type Error;
-    /// Add the provided Penumbra [`AppState`] to the builder.
+    /// Add the provided Quartz [`AppState`] to the builder.
     ///
     /// This will inject any configured validators into the state before serializing it into bytes.
-    fn with_penumbra_auto_app_state(self, app_state: AppState) -> Result<Self, Self::Error>;
+    fn with_quartz_auto_app_state(self, app_state: AppState) -> Result<Self, Self::Error>;
 }
 
 impl BuilderExt for Builder {
     type Error = anyhow::Error;
-    fn with_penumbra_auto_app_state(mut self, app_state: AppState) -> Result<Self, Self::Error> {
+    fn with_quartz_auto_app_state(mut self, app_state: AppState) -> Result<Self, Self::Error> {
         let Self { keyring, .. } = &self;
         let mut content = match app_state {
             AppState::Content(c) => c,
@@ -61,12 +60,12 @@ impl BuilderExt for Builder {
 fn generate_validator(
     consensus_key: &quartz_crypto::sign::VerificationKey,
     seed: [u8; 32],
-) -> (PenumbraValidator, Allocation) {
+) -> (QuartzValidator, Allocation) {
     let spend_key = SpendKey::new(seed, 0);
     let identity_vk = spend_key.validator_identity_key().verification_key();
-    let ik = penumbra_sdk_stake::IdentityKey::from_verification_key(&identity_vk);
+    let ik = quartz_stake::IdentityKey::from_verification_key(&identity_vk);
 
-    let v = PenumbraValidator {
+    let v = QuartzValidator {
         identity_key: Some(ik.into()),
         identity_verification_key: identity_vk.as_bytes().to_vec(),
         consensus_key: consensus_key.as_bytes().to_vec(),

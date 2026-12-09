@@ -1,9 +1,9 @@
 use cnidarium::Storage;
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::core::component::distributions::v1::{
+use quartz_num::Amount;
+use quartz_proto::core::component::distributions::v1::{
     self as pb, distributions_service_server::DistributionsService,
 };
-use penumbra_sdk_sct::component::clock::EpochRead;
+use quartz_sct::component::clock::EpochRead;
 
 use crate::component::StateReadExt;
 

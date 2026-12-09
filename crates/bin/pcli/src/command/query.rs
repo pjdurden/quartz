@@ -1,8 +1,8 @@
 use anyhow::Context as _;
-use penumbra_sdk_asset::Value;
-use penumbra_sdk_stake::{validator::ValidatorToml, IdentityKey};
-use penumbra_sdk_transaction::Action;
-use penumbra_sdk_txhash::TransactionId;
+use quartz_asset::Value;
+use quartz_stake::{validator::ValidatorToml, IdentityKey};
+use quartz_transaction::Action;
+use quartz_txhash::TransactionId;
 
 use crate::app::App;
 use crate::format::format_value;
@@ -56,7 +56,7 @@ impl QueryCmd {
                 if validators.is_empty() {
                     println!("No validators.");
                 }
-                let cache = penumbra_sdk_asset::asset::Cache::with_known_assets();
+                let cache = quartz_asset::asset::Cache::with_known_assets();
                 for info in validators {
                     let commission_bps: u64 = info
                         .validator
@@ -66,7 +66,7 @@ impl QueryCmd {
                         .sum();
                     let power = Value {
                         amount: info.status.voting_power,
-                        asset_id: *penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID,
+                        asset_id: *quartz_asset::STAKING_TOKEN_ASSET_ID,
                     };
                     println!("{}", info.validator.identity_key);
                     println!("    name:         {}", info.validator.name);
@@ -133,7 +133,7 @@ impl QueryCmd {
                     .await?
                     .with_context(|| format!("the node does not know transaction {id}"))?;
                 let tx = found.transaction;
-                let cache = penumbra_sdk_asset::asset::Cache::with_known_assets();
+                let cache = quartz_asset::asset::Cache::with_known_assets();
                 let parameters = &tx.transaction_body.transaction_parameters;
                 println!("Transaction {id}");
                 println!("    block:  {}", found.height);

@@ -21,5 +21,5 @@ pub use action::Action;
 pub use build::{UnprovenAction, UnprovenTransaction};
 pub use error::Error;
 pub use parameters::TransactionParameters;
-pub use penumbra_sdk_txhash as txhash;
+pub use quartz_txhash as txhash;
 pub use transaction::{Transaction, TransactionBody, MAX_TRANSFERS_PER_TRANSACTION};

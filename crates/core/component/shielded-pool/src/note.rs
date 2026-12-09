@@ -1,12 +1,12 @@
 //! Notes and the public record of a newly created note.
 
 use anyhow::{anyhow, Context};
-use penumbra_sdk_asset::{asset, Value};
-use penumbra_sdk_proto::core::component::compact_block::v1 as pb_cb;
-use penumbra_sdk_sct::Nullifier;
-use penumbra_sdk_tct::{Position, StateCommitment};
+use quartz_asset::{asset, Value};
 use quartz_crypto::encrypt::OutputCiphertext;
 use quartz_crypto::Digest;
+use quartz_proto::core::component::compact_block::v1 as pb_cb;
+use quartz_sct::Nullifier;
+use quartz_tct::{Position, StateCommitment};
 use serde::{Deserialize, Serialize};
 
 /// A note: some value owned by an address.

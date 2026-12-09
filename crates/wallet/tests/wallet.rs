@@ -8,22 +8,22 @@
 
 use std::collections::BTreeSet;
 
-use penumbra_sdk_asset::{asset, Value, STAKING_TOKEN_ASSET_ID};
-use penumbra_sdk_compact_block::{CompactBlock, StatePayload};
-use penumbra_sdk_fee::GasPrices;
-use penumbra_sdk_keys::{Address, SpendKey};
-use penumbra_sdk_proto::DomainType as _;
-use penumbra_sdk_sct::{epoch::Epoch, CommitmentSource, Nullifier};
-use penumbra_sdk_shielded_pool::{Note, NotePayload};
-use penumbra_sdk_stake::{
+use quartz_asset::{asset, Value, STAKING_TOKEN_ASSET_ID};
+use quartz_compact_block::{CompactBlock, StatePayload};
+use quartz_crypto::encrypt::{NotePlaintext, OutputCiphertext};
+use quartz_fee::GasPrices;
+use quartz_keys::{Address, SpendKey};
+use quartz_proto::DomainType as _;
+use quartz_sct::{epoch::Epoch, CommitmentSource, Nullifier};
+use quartz_shielded_pool::{Note, NotePayload};
+use quartz_stake::{
     rate::RateData, validator::Validator, DelegationToken, FundingStreams, IdentityKey, Penalty,
     UnbondingToken,
 };
-use penumbra_sdk_tct as tct;
-use penumbra_sdk_transaction::{gas::GasCost as _, Action, Transaction};
-use penumbra_sdk_txhash::EffectingData as _;
-use penumbra_sdk_wallet::{ChainContext, PlanError, Planner, WalletState};
-use quartz_crypto::encrypt::{NotePlaintext, OutputCiphertext};
+use quartz_tct as tct;
+use quartz_transaction::{gas::GasCost as _, Action, Transaction};
+use quartz_txhash::EffectingData as _;
+use quartz_wallet::{ChainContext, PlanError, Planner, WalletState};
 use rand_core::OsRng;
 
 const CHAIN_ID: &str = "quartz-test";
@@ -695,7 +695,7 @@ fn staking_round_trip() {
     // Taking the fee out makes it unbalanced, as the chain would see it.
     let mut cheat = tx.clone();
     cheat.transaction_body.transaction_parameters.fee =
-        penumbra_sdk_fee::Fee::from_staking_token_amount(0u64.into());
+        quartz_fee::Fee::from_staking_token_amount(0u64.into());
     assert!(cheat.check_balance().is_err());
 
     let block = chain.block(&[tx]);

@@ -1,5 +1,5 @@
-use penumbra_sdk_proto::core::component::distributions::v1 as pb;
-use penumbra_sdk_proto::DomainType;
+use quartz_proto::core::component::distributions::v1 as pb;
+use quartz_proto::DomainType;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
 

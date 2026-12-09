@@ -1,4 +1,4 @@
-use penumbra_sdk_asset::Value;
+use quartz_asset::Value;
 
 use crate::app::App;
 use crate::format::format_value;

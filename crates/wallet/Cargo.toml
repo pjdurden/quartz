@@ -1,5 +1,5 @@
 [package]
-name = "penumbra-sdk-wallet"
+name = "quartz-wallet"
 version = {workspace = true}
 authors = {workspace = true}
 edition = {workspace = true}
@@ -13,18 +13,18 @@ publish = false
 anyhow = {workspace = true}
 base64 = {workspace = true}
 futures = {workspace = true}
-penumbra-sdk-asset = {workspace = true, default-features = false}
-penumbra-sdk-compact-block = {workspace = true, default-features = false}
-penumbra-sdk-fee = {workspace = true, default-features = false}
-penumbra-sdk-keys = {workspace = true, default-features = false}
-penumbra-sdk-num = {workspace = true, default-features = false}
-penumbra-sdk-proto = {workspace = true, features = ["rpc"]}
-penumbra-sdk-sct = {workspace = true, default-features = false}
-penumbra-sdk-shielded-pool = {workspace = true, default-features = false}
-penumbra-sdk-stake = {workspace = true, default-features = false}
-penumbra-sdk-tct = {workspace = true}
-penumbra-sdk-transaction = {workspace = true, default-features = false}
-penumbra-sdk-txhash = {workspace = true, default-features = false}
+quartz-asset = {workspace = true, default-features = false}
+quartz-compact-block = {workspace = true, default-features = false}
+quartz-fee = {workspace = true, default-features = false}
+quartz-keys = {workspace = true, default-features = false}
+quartz-num = {workspace = true, default-features = false}
+quartz-proto = {workspace = true, features = ["rpc"]}
+quartz-sct = {workspace = true, default-features = false}
+quartz-shielded-pool = {workspace = true, default-features = false}
+quartz-stake = {workspace = true, default-features = false}
+quartz-tct = {workspace = true}
+quartz-transaction = {workspace = true, default-features = false}
+quartz-txhash = {workspace = true, default-features = false}
 quartz-crypto = {workspace = true}
 rand_core = {workspace = true, features = ["getrandom"]}
 serde = {workspace = true, features = ["derive"]}

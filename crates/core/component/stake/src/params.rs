@@ -1,6 +1,6 @@
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::core::component::stake::v1 as pb;
-use penumbra_sdk_proto::DomainType;
+use quartz_num::Amount;
+use quartz_proto::core::component::stake::v1 as pb;
+use quartz_proto::DomainType;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -75,7 +75,7 @@ impl Default for StakeParameters {
             slashing_penalty_misbehavior: 1000_0000,
             // 1 basis point = 0.01%
             slashing_penalty_downtime: 1_0000,
-            // 1 penumbra
+            // 1 quartz
             min_validator_stake: 1_000_000u128.into(),
         }
     }

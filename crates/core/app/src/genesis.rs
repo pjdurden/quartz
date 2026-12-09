@@ -1,9 +1,9 @@
-use penumbra_sdk_distributions::genesis::Content as DistributionsContent;
-use penumbra_sdk_fee::genesis::Content as FeeContent;
-use penumbra_sdk_proto::{penumbra::core::app::v1 as pb, DomainType};
-use penumbra_sdk_sct::genesis::Content as SctContent;
-use penumbra_sdk_shielded_pool::genesis::Content as ShieldedPoolContent;
-use penumbra_sdk_stake::genesis::Content as StakeContent;
+use quartz_distributions::genesis::Content as DistributionsContent;
+use quartz_fee::genesis::Content as FeeContent;
+use quartz_proto::{quartz::core::app::v1 as pb, DomainType};
+use quartz_sct::genesis::Content as SctContent;
+use quartz_shielded_pool::genesis::Content as ShieldedPoolContent;
+use quartz_stake::genesis::Content as StakeContent;
 use serde::{Deserialize, Serialize};
 
 /// The application state at genesis.
@@ -141,8 +141,8 @@ impl Content {
 
     pub fn with_epoch_duration(self, epoch_duration: u64) -> Self {
         Self {
-            sct_content: penumbra_sdk_sct::genesis::Content {
-                sct_params: penumbra_sdk_sct::params::SctParameters { epoch_duration },
+            sct_content: quartz_sct::genesis::Content {
+                sct_params: quartz_sct::params::SctParameters { epoch_duration },
             },
             ..self
         }
@@ -150,8 +150,8 @@ impl Content {
 
     pub fn with_unbonding_delay(self, unbonding_delay: u64) -> Self {
         Self {
-            stake_content: penumbra_sdk_stake::genesis::Content {
-                stake_params: penumbra_sdk_stake::params::StakeParameters {
+            stake_content: quartz_stake::genesis::Content {
+                stake_params: quartz_stake::params::StakeParameters {
                     unbonding_delay,
                     ..self.stake_content.stake_params
                 },

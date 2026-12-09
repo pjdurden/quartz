@@ -4,7 +4,7 @@ use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::Context as _;
-use penumbra_sdk_keys::{FullViewingKey, SpendKey};
+use quartz_keys::{FullViewingKey, SpendKey};
 use serde::{Deserialize, Serialize};
 
 /// The name of the configuration file inside the home directory.

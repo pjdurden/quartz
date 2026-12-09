@@ -1,8 +1,8 @@
 use crate::Value;
 use base64::Engine;
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{penumbra::core::asset::v1 as pb, serializers::bech32str, DomainType};
 use quartz_crypto::Digest;
+use quartz_num::Amount;
+use quartz_proto::{quartz::core::asset::v1 as pb, serializers::bech32str, DomainType};
 use serde::{Deserialize, Serialize};
 
 /// An identifier for an asset type.
@@ -143,7 +143,7 @@ mod tests {
 
         let id2 = Id::from_str(&bech32m_id).expect("can decode valid asset id");
 
-        use penumbra_sdk_proto::Message;
+        use quartz_proto::Message;
 
         let proto = id.encode_to_vec();
         let proto2 = pb::AssetId {

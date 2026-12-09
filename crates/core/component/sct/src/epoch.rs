@@ -1,5 +1,5 @@
-use penumbra_sdk_proto::penumbra::core::component::sct::v1 as pb;
-use penumbra_sdk_proto::DomainType;
+use quartz_proto::quartz::core::component::sct::v1 as pb;
+use quartz_proto::DomainType;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd, Copy, Clone, Serialize, Deserialize)]

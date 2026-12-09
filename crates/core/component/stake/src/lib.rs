@@ -28,7 +28,7 @@ pub mod component;
 #[cfg(feature = "component")]
 pub use component::{StateReadExt, StateWriteExt};
 
-pub static BPS_SQUARED_SCALING_FACTOR: once_cell::sync::Lazy<penumbra_sdk_num::fixpoint::U128x128> =
+pub static BPS_SQUARED_SCALING_FACTOR: once_cell::sync::Lazy<quartz_num::fixpoint::U128x128> =
     once_cell::sync::Lazy::new(|| 1_0000_0000u128.into());
 
 /// The largest amount a single delegate, undelegate or claim action may name.
@@ -38,8 +38,8 @@ pub static BPS_SQUARED_SCALING_FACTOR: once_cell::sync::Lazy<penumbra_sdk_num::f
 pub const MAX_ACTION_AMOUNT: u128 = u64::MAX as u128;
 
 pub(crate) fn check_action_amount(
-    amount: penumbra_sdk_num::Amount,
-) -> anyhow::Result<penumbra_sdk_num::Amount> {
+    amount: quartz_num::Amount,
+) -> anyhow::Result<quartz_num::Amount> {
     anyhow::ensure!(
         amount.value() <= MAX_ACTION_AMOUNT,
         "amount {amount} is larger than a staking action allows"

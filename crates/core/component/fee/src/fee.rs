@@ -1,10 +1,10 @@
 use anyhow::Context;
-use penumbra_sdk_proto::{penumbra::core::component::fee::v1 as pb, DomainType};
+use quartz_proto::{quartz::core::component::fee::v1 as pb, DomainType};
 use std::fmt;
 use std::str::FromStr;
 
-use penumbra_sdk_asset::{asset, balance, Balance, Value, STAKING_TOKEN_ASSET_ID};
-use penumbra_sdk_num::Amount;
+use quartz_asset::{asset, balance, Balance, Value, STAKING_TOKEN_ASSET_ID};
+use quartz_num::Amount;
 
 // Each fee tier multiplier has an implicit 100 denominator.
 pub static FEE_TIER_LOW_MULTIPLIER: u32 = 105;

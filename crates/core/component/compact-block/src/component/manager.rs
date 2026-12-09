@@ -2,11 +2,11 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use cnidarium::StateWrite;
 #[cfg(feature = "component")]
-use penumbra_sdk_fee::component::StateReadExt as _;
-use penumbra_sdk_proto::DomainType;
-use penumbra_sdk_sct::component::clock::EpochRead;
-use penumbra_sdk_sct::component::tree::{SctManager as _, SctRead};
-use penumbra_sdk_shielded_pool::component::NoteManager as _;
+use quartz_fee::component::StateReadExt as _;
+use quartz_proto::DomainType;
+use quartz_sct::component::clock::EpochRead;
+use quartz_sct::component::tree::{SctManager as _, SctRead};
+use quartz_shielded_pool::component::NoteManager as _;
 use tracing::instrument;
 
 use crate::{state_key, CompactBlock, StatePayload};
@@ -42,7 +42,7 @@ trait Inner: StateWrite {
         let app_parameters_updated = height == 0;
 
         // Check to see if the gas prices have changed, and include them in the compact block
-        // if they have (this is signaled by `penumbra_sdk_fee::StateWriteExt::put_gas_prices`):
+        // if they have (this is signaled by `quartz_fee::StateWriteExt::put_gas_prices`):
         let (gas_prices, alt_gas_prices) = if self.gas_prices_changed() || height == 0 {
             (
                 Some(

@@ -2,9 +2,9 @@ use anyhow::{ensure, Result};
 use async_trait::async_trait;
 use cnidarium::StateWrite;
 use cnidarium_component::ActionHandler;
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{DomainType, StateWriteProto};
-use penumbra_sdk_sct::component::clock::EpochRead;
+use quartz_num::Amount;
+use quartz_proto::{DomainType, StateWriteProto};
+use quartz_sct::component::clock::EpochRead;
 
 use crate::{
     component::validator_handler::ValidatorDataRead, event, validator::State::*, Delegate,

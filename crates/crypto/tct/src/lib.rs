@@ -5,9 +5,9 @@
 //! domain types the rest of the workspace uses: commitments, roots, positions
 //! and authentication paths, with their protobuf encodings.
 
-use penumbra_sdk_proto::{crypto::tct::v1 as pb, DomainType};
 use quartz_crypto::tree as inner;
 use quartz_crypto::Digest;
+use quartz_proto::{crypto::tct::v1 as pb, DomainType};
 use serde::{Deserialize, Serialize};
 
 pub use quartz_crypto::note::TREE_HEIGHT;

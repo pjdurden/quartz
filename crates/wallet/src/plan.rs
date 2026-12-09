@@ -24,21 +24,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use anyhow::{anyhow, Context};
-use penumbra_sdk_asset::{asset, Balance, Value, STAKING_TOKEN_ASSET_ID};
-use penumbra_sdk_fee::{Fee, Gas, GasPrices};
-use penumbra_sdk_keys::{Address, SpendKey};
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::DomainType as _;
-use penumbra_sdk_sct::epoch::Epoch;
-use penumbra_sdk_shielded_pool::{
-    SpendAuthority, TransferInput, TransferRecipient, UnprovenTransfer,
-};
-use penumbra_sdk_stake::{
+use quartz_asset::{asset, Balance, Value, STAKING_TOKEN_ASSET_ID};
+use quartz_fee::{Fee, Gas, GasPrices};
+use quartz_keys::{Address, SpendKey};
+use quartz_num::Amount;
+use quartz_proto::DomainType as _;
+use quartz_sct::epoch::Epoch;
+use quartz_shielded_pool::{SpendAuthority, TransferInput, TransferRecipient, UnprovenTransfer};
+use quartz_stake::{
     rate::RateData, validator, IdentityKey, Penalty, UnbondingToken, UndelegateClaim,
     UndelegateClaimBody,
 };
-use penumbra_sdk_tct as tct;
-use penumbra_sdk_transaction::{
+use quartz_tct as tct;
+use quartz_transaction::{
     gas::{transfer_gas_cost, GasCost as _},
     memo::{MemoCiphertext, MemoPlaintext},
     Action, TransactionParameters, UnprovenAction, UnprovenTransaction,

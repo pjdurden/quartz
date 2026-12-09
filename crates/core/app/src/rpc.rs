@@ -13,9 +13,9 @@ use {
         proto::v1::query_service_server::QueryServiceServer as StorageQueryServiceServer,
         rpc::Server as StorageServer,
     },
-    penumbra_sdk_compact_block::component::rpc::Server as CompactBlockServer,
-    penumbra_sdk_fee::component::rpc::Server as FeeServer,
-    penumbra_sdk_proto::{
+    quartz_compact_block::component::rpc::Server as CompactBlockServer,
+    quartz_fee::component::rpc::Server as FeeServer,
+    quartz_proto::{
         core::{
             app::v1::query_service_server::QueryServiceServer as AppQueryServiceServer,
             component::{
@@ -30,9 +30,9 @@ use {
             TendermintProxyService, TendermintProxyServiceServer,
         },
     },
-    penumbra_sdk_sct::component::rpc::Server as SctServer,
-    penumbra_sdk_shielded_pool::component::rpc::Server as ShieldedPoolServer,
-    penumbra_sdk_stake::component::rpc::Server as StakeServer,
+    quartz_sct::component::rpc::Server as SctServer,
+    quartz_shielded_pool::component::rpc::Server as ShieldedPoolServer,
+    quartz_stake::component::rpc::Server as StakeServer,
     tonic::service::Routes,
     tonic_web::enable as we,
 };
@@ -75,7 +75,7 @@ pub fn routes(
         ))))
         .add_service(we(TendermintProxyServiceServer::new(tm_proxy)))
         .add_service(we(tonic_reflection::server::Builder::configure()
-            .register_encoded_file_descriptor_set(penumbra_sdk_proto::FILE_DESCRIPTOR_SET)
+            .register_encoded_file_descriptor_set(quartz_proto::FILE_DESCRIPTOR_SET)
             .build_v1()
             .with_context(|| "could not configure grpc reflection service")?));
     Ok(builder.routes().prepare())

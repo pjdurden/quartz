@@ -107,19 +107,16 @@ mod tests {
     #[test]
     fn test_displaydenom_format_value() {
         // with exponent 6, 1782000 formats to 1.782
-        let penumbra_sdk_display_denom = REGISTRY.parse_unit("quartz");
+        let quartz_display_denom = REGISTRY.parse_unit("quartz");
         assert_eq!(
-            penumbra_sdk_display_denom.format_value(1782000u64.into()),
+            quartz_display_denom.format_value(1782000u64.into()),
             "1.782"
         );
         assert_eq!(
-            penumbra_sdk_display_denom.format_value(6700001u64.into()),
+            quartz_display_denom.format_value(6700001u64.into()),
             "6.700001"
         );
-        assert_eq!(
-            penumbra_sdk_display_denom.format_value(1u64.into()),
-            "0.000001"
-        );
+        assert_eq!(quartz_display_denom.format_value(1u64.into()), "0.000001");
 
         // with exponent 3, 1782000 formats to 1782
         let mquartz_sdk_display_denom = REGISTRY.parse_unit("mquartz");
@@ -164,15 +161,15 @@ mod tests {
 
     #[test]
     fn test_displaydenom_parse_value() {
-        let penumbra_sdk_display_denom = REGISTRY.parse_unit("quartz");
-        assert!(penumbra_sdk_display_denom.parse_value("1.2.3").is_err());
+        let quartz_display_denom = REGISTRY.parse_unit("quartz");
+        assert!(quartz_display_denom.parse_value("1.2.3").is_err());
 
         assert_eq!(
-            penumbra_sdk_display_denom.parse_value("1.782").unwrap(),
+            quartz_display_denom.parse_value("1.782").unwrap(),
             1782000u64.into()
         );
         assert_eq!(
-            penumbra_sdk_display_denom.parse_value("6.700001").unwrap(),
+            quartz_display_denom.parse_value("6.700001").unwrap(),
             6700001u64.into()
         );
 
@@ -202,9 +199,9 @@ mod tests {
         fn displaydenom_parsing_formatting_roundtrip(
             v: u128
         ) {
-            let penumbra_sdk_display_denom = REGISTRY.parse_unit("quartz");
-            let formatted = penumbra_sdk_display_denom.format_value(v.into());
-            let parsed = penumbra_sdk_display_denom.parse_value(&formatted);
+            let quartz_display_denom = REGISTRY.parse_unit("quartz");
+            let formatted = quartz_display_denom.format_value(v.into());
+            let parsed = quartz_display_denom.parse_value(&formatted);
             assert_eq!(v, u128::from(parsed.unwrap()));
 
             let mquartz_sdk_display_denom = REGISTRY.parse_unit("mquartz");

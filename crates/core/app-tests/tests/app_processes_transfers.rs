@@ -8,23 +8,23 @@ use {
     anyhow::{anyhow, Context as _},
     cnidarium::TempStorage,
     common::TempStorageExt as _,
-    penumbra_sdk_app::{
+    quartz_app::{
         app::App,
         genesis::{self, AppState},
         server::consensus::Consensus,
     },
-    penumbra_sdk_asset::{Value, STAKING_TOKEN_ASSET_ID},
-    penumbra_sdk_compact_block::component::StateReadExt as _,
-    penumbra_sdk_fee::component::StateReadExt as _,
-    penumbra_sdk_keys::{keys::SpendKey, test_keys},
-    penumbra_sdk_mock_consensus::TestNode,
-    penumbra_sdk_sct::component::{
+    quartz_asset::{Value, STAKING_TOKEN_ASSET_ID},
+    quartz_compact_block::component::StateReadExt as _,
+    quartz_fee::component::StateReadExt as _,
+    quartz_keys::{keys::SpendKey, test_keys},
+    quartz_mock_consensus::TestNode,
+    quartz_sct::component::{
         clock::EpochRead as _,
         tree::{SctRead as _, VerificationExt as _},
     },
-    penumbra_sdk_stake::{component::validator_handler::ValidatorDataRead as _, DelegationToken},
-    penumbra_sdk_transaction::Transaction,
-    penumbra_sdk_wallet::{ChainContext, Planner, WalletState},
+    quartz_stake::{component::validator_handler::ValidatorDataRead as _, DelegationToken},
+    quartz_transaction::Transaction,
+    quartz_wallet::{ChainContext, Planner, WalletState},
     rand_core::OsRng,
     std::sync::Arc,
 };
@@ -71,7 +71,7 @@ async fn accepted(storage: &TempStorage, tx: &Transaction) -> bool {
 #[tokio::test]
 async fn app_processes_transfers() -> anyhow::Result<()> {
     let guard = common::set_tracing_subscriber();
-    let storage = TempStorage::new_with_penumbra_prefixes().await?;
+    let storage = TempStorage::new_with_quartz_prefixes().await?;
     let mut test_node = {
         let app_state = AppState::Content(
             genesis::Content::default().with_chain_id(TestNode::<()>::CHAIN_ID.to_string()),
@@ -79,7 +79,7 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
         let consensus = Consensus::new(storage.as_ref().clone());
         TestNode::builder()
             .single_validator()
-            .with_penumbra_auto_app_state(app_state)?
+            .with_quartz_auto_app_state(app_state)?
             .init_chain(consensus)
             .await?
     };
@@ -140,7 +140,7 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
     //    are charged for the canonical size.
     let mut padded = tx.clone();
     for action in padded.transaction_body.actions.iter_mut() {
-        if let penumbra_sdk_transaction::Action::Transfer(transfer) = action {
+        if let quartz_transaction::Action::Transfer(transfer) = action {
             transfer.proof.0.push(0);
         }
     }

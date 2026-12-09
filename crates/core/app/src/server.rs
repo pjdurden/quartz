@@ -1,4 +1,4 @@
-//! Facilities related to the Penumbra app's ABCI server.
+//! Facilities related to the Quartz app's ABCI server.
 
 use {
     self::{
@@ -6,7 +6,7 @@ use {
         snapshot::Snapshot,
     },
     cnidarium::Storage,
-    penumbra_sdk_tower_trace::trace::request_span,
+    quartz_tower_trace::trace::request_span,
     tendermint::v0_37::abci::{
         ConsensusRequest, ConsensusResponse, MempoolRequest, MempoolResponse,
     },
@@ -46,14 +46,14 @@ pub fn new(
 > {
     let consensus = tower::ServiceBuilder::new()
         .layer(request_span::layer(|req: &ConsensusRequest| {
-            use penumbra_sdk_tower_trace::v037::RequestExt;
+            use quartz_tower_trace::v037::RequestExt;
             req.create_span()
         }))
         .layer(EventIndexLayer::index_all())
         .service(Consensus::new(storage.clone()));
     let mempool = tower::ServiceBuilder::new()
         .layer(request_span::layer(|req: &MempoolRequest| {
-            use penumbra_sdk_tower_trace::v037::RequestExt;
+            use quartz_tower_trace::v037::RequestExt;
             req.create_span()
         }))
         .service(tower_actor::Actor::new(10, |queue: _| {

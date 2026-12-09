@@ -3575,14 +3575,14 @@ dependencies = [
  "anyhow",
  "clap",
  "directories",
- "penumbra-sdk-asset",
- "penumbra-sdk-keys",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-stake",
- "penumbra-sdk-transaction",
- "penumbra-sdk-txhash",
- "penumbra-sdk-wallet",
+ "quartz-asset",
+ "quartz-keys",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-stake",
+ "quartz-transaction",
+ "quartz-txhash",
+ "quartz-wallet",
  "rand_core 0.6.4",
  "rustls 0.23.21",
  "serde",
@@ -3629,28 +3629,28 @@ dependencies = [
  "mime_guess",
  "once_cell",
  "pbjson-types",
- "penumbra-sdk-app",
- "penumbra-sdk-asset",
- "penumbra-sdk-auto-https",
- "penumbra-sdk-compact-block",
- "penumbra-sdk-fee",
- "penumbra-sdk-keys",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-shielded-pool",
- "penumbra-sdk-stake",
- "penumbra-sdk-tct",
- "penumbra-sdk-tendermint-proxy",
- "penumbra-sdk-tower-trace",
- "penumbra-sdk-transaction",
  "pin-project",
  "pin-project-lite",
  "predicates 2.1.5",
  "prost",
  "prost-reflect",
  "prost-types",
+ "quartz-app",
+ "quartz-asset",
+ "quartz-auto-https",
+ "quartz-compact-block",
  "quartz-crypto",
+ "quartz-fee",
+ "quartz-keys",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-shielded-pool",
+ "quartz-stake",
+ "quartz-tct",
+ "quartz-tendermint-proxy",
+ "quartz-tower-trace",
+ "quartz-transaction",
  "rand 0.8.5",
  "rand_chacha",
  "rand_core 0.6.4",
@@ -3729,560 +3729,6 @@ checksum = "8e459365e590736a54c3fa561947c84837534b8e9af6fc5bf781307e82658fae"
 dependencies = [
  "base64 0.22.1",
  "serde",
-]
-
-[[package]]
-name = "penumbra-sdk-app"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "base64 0.21.7",
- "bech32",
- "bincode",
- "bitvec",
- "blake2b_simd",
- "cfg-if",
- "cnidarium",
- "cnidarium-component",
- "ed25519-consensus",
- "futures",
- "hex",
- "ibc-proto",
- "ibc-types",
- "ics23",
- "im",
- "jmt",
- "metrics",
- "once_cell",
- "parking_lot",
- "penumbra-sdk-asset",
- "penumbra-sdk-compact-block",
- "penumbra-sdk-distributions",
- "penumbra-sdk-fee",
- "penumbra-sdk-keys",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-shielded-pool",
- "penumbra-sdk-stake",
- "penumbra-sdk-tct",
- "penumbra-sdk-tower-trace",
- "penumbra-sdk-transaction",
- "penumbra-sdk-txhash",
- "prost",
- "rand 0.8.5",
- "rand_chacha",
- "rand_core 0.6.4",
- "regex",
- "serde",
- "serde_json",
- "serde_unit_struct",
- "serde_with",
- "sha2 0.10.8",
- "tap",
- "tempfile",
- "tendermint",
- "tendermint-config",
- "tendermint-light-client-verifier",
- "tendermint-proto",
- "tokio",
- "tokio-util 0.7.11",
- "tonic",
- "tonic-reflection",
- "tonic-web",
- "tower 0.4.13",
- "tower-abci",
- "tower-actor",
- "tower-http 0.6.2",
- "tower-service",
- "tracing",
- "tracing-subscriber",
- "url",
-]
-
-[[package]]
-name = "penumbra-sdk-app-tests"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "cnidarium",
- "cnidarium-component",
- "futures",
- "penumbra-sdk-app",
- "penumbra-sdk-asset",
- "penumbra-sdk-compact-block",
- "penumbra-sdk-fee",
- "penumbra-sdk-keys",
- "penumbra-sdk-mock-consensus",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-shielded-pool",
- "penumbra-sdk-stake",
- "penumbra-sdk-tct",
- "penumbra-sdk-test-subscriber",
- "penumbra-sdk-transaction",
- "penumbra-sdk-txhash",
- "penumbra-sdk-wallet",
- "quartz-crypto",
- "rand_core 0.6.4",
- "serde_json",
- "tap",
- "tendermint",
- "tokio",
- "tower 0.4.13",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-asset"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "base64 0.21.7",
- "lazy_static",
- "once_cell",
- "pbjson-types",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "proptest",
- "quartz-crypto",
- "rand_core 0.6.4",
- "regex",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "penumbra-sdk-auto-https"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "axum-server",
- "futures",
- "rustls 0.23.21",
- "rustls-acme",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-compact-block"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "blake2b_simd",
- "bytes",
- "cnidarium",
- "cnidarium-component",
- "futures",
- "im",
- "metrics",
- "penumbra-sdk-fee",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-shielded-pool",
- "penumbra-sdk-stake",
- "penumbra-sdk-tct",
- "rand 0.8.5",
- "rand_core 0.6.4",
- "serde",
- "tendermint",
- "tokio",
- "tokio-stream",
- "tonic",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-distributions"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "cnidarium",
- "cnidarium-component",
- "getrandom 0.2.15",
- "penumbra-sdk-asset",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "serde",
- "tendermint",
- "tonic",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-fee"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "blake2b_simd",
- "bytes",
- "cnidarium",
- "cnidarium-component",
- "getrandom 0.2.15",
- "im",
- "metrics",
- "penumbra-sdk-asset",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "rand 0.8.5",
- "rand_core 0.6.4",
- "serde",
- "tendermint",
- "tonic",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-keys"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "hex",
- "hmac",
- "once_cell",
- "pbkdf2 0.12.2",
- "penumbra-sdk-proto",
- "quartz-crypto",
- "rand_core 0.6.4",
- "serde",
- "serde_json",
- "sha2 0.10.8",
-]
-
-[[package]]
-name = "penumbra-sdk-mock-consensus"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "bytes",
- "hex",
- "prost",
- "quartz-crypto",
- "rand_core 0.6.4",
- "serde",
- "serde_json",
- "sha2 0.10.8",
- "tap",
- "tendermint",
- "tendermint-proto",
- "tower 0.4.13",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-mock-tendermint-proxy"
-version = "2.1.1"
-dependencies = [
- "hex",
- "pbjson-types",
- "penumbra-sdk-mock-consensus",
- "penumbra-sdk-proto",
- "tap",
- "tendermint",
- "tendermint-proto",
- "tonic",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-num"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "ethnum",
- "ibig",
- "penumbra-sdk-proto",
- "proptest",
- "rand 0.8.5",
- "rand_core 0.6.4",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "penumbra-sdk-proto"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "bech32",
- "bytes",
- "chrono",
- "cnidarium",
- "futures",
- "hex",
- "http-body 1.0.1",
- "http-body-util",
- "ibc-proto",
- "ibc-types",
- "ics23",
- "pbjson",
- "pbjson-types",
- "pin-project",
- "prost",
- "serde",
- "serde_json",
- "subtle-encoding",
- "tendermint",
- "tendermint-proto",
- "tendermint-rpc",
- "thiserror 1.0.69",
- "tonic",
- "tower 0.4.13",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-sct"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "bincode",
- "blake2b_simd",
- "bytes",
- "chrono",
- "cnidarium",
- "cnidarium-component",
- "getrandom 0.2.15",
- "hex",
- "im",
- "metrics",
- "once_cell",
- "pbjson-types",
- "penumbra-sdk-proto",
- "penumbra-sdk-tct",
- "penumbra-sdk-txhash",
- "quartz-crypto",
- "rand 0.8.5",
- "rand_core 0.6.4",
- "serde",
- "tendermint",
- "tonic",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-shielded-pool"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-stream",
- "async-trait",
- "cnidarium",
- "cnidarium-component",
- "futures",
- "hex",
- "im",
- "metrics",
- "penumbra-sdk-asset",
- "penumbra-sdk-keys",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-tct",
- "penumbra-sdk-txhash",
- "prost",
- "quartz-crypto",
- "rand 0.8.5",
- "rand_chacha",
- "rand_core 0.6.4",
- "serde",
- "tendermint",
- "tokio",
- "tonic",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-stake"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "async-stream",
- "async-trait",
- "base64 0.21.7",
- "bech32",
- "bitvec",
- "cnidarium",
- "cnidarium-component",
- "ed25519-consensus",
- "futures",
- "getrandom 0.2.15",
- "hex",
- "im",
- "metrics",
- "once_cell",
- "penumbra-sdk-asset",
- "penumbra-sdk-distributions",
- "penumbra-sdk-keys",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-shielded-pool",
- "penumbra-sdk-tct",
- "penumbra-sdk-txhash",
- "proptest",
- "quartz-crypto",
- "rand_chacha",
- "rand_core 0.6.4",
- "regex",
- "serde",
- "serde_unit_struct",
- "serde_with",
- "sha2 0.10.8",
- "tap",
- "tendermint",
- "tokio",
- "tonic",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "penumbra-sdk-tct"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "hex",
- "penumbra-sdk-proto",
- "quartz-crypto",
- "serde",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "penumbra-sdk-tendermint-proxy"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "chrono",
- "futures",
- "hex",
- "http 1.2.0",
- "metrics",
- "pbjson-types",
- "penumbra-sdk-proto",
- "penumbra-sdk-transaction",
- "pin-project",
- "pin-project-lite",
- "sha2 0.10.8",
- "tap",
- "tendermint",
- "tendermint-config",
- "tendermint-light-client-verifier",
- "tendermint-proto",
- "tendermint-rpc",
- "tokio",
- "tokio-stream",
- "tokio-util 0.7.11",
- "tonic",
- "tower 0.4.13",
- "tower-service",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "penumbra-sdk-test-subscriber"
-version = "2.1.1"
-dependencies = [
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "penumbra-sdk-tower-trace"
-version = "2.1.1"
-dependencies = [
- "futures",
- "hex",
- "http 1.2.0",
- "pin-project",
- "pin-project-lite",
- "sha2 0.10.8",
- "tendermint",
- "tendermint-proto",
- "tokio",
- "tokio-stream",
- "tokio-util 0.7.11",
- "tonic",
- "tower 0.4.13",
- "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-transaction"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "blake2b_simd",
- "penumbra-sdk-asset",
- "penumbra-sdk-fee",
- "penumbra-sdk-keys",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-shielded-pool",
- "penumbra-sdk-stake",
- "penumbra-sdk-tct",
- "penumbra-sdk-txhash",
- "quartz-crypto",
- "rand_core 0.6.4",
- "serde",
- "sha2 0.10.8",
- "thiserror 1.0.69",
- "tracing",
-]
-
-[[package]]
-name = "penumbra-sdk-txhash"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "blake2b_simd",
- "hex",
- "penumbra-sdk-proto",
- "quartz-crypto",
- "serde",
-]
-
-[[package]]
-name = "penumbra-sdk-wallet"
-version = "2.1.1"
-dependencies = [
- "anyhow",
- "base64 0.21.7",
- "futures",
- "penumbra-sdk-asset",
- "penumbra-sdk-compact-block",
- "penumbra-sdk-fee",
- "penumbra-sdk-keys",
- "penumbra-sdk-num",
- "penumbra-sdk-proto",
- "penumbra-sdk-sct",
- "penumbra-sdk-shielded-pool",
- "penumbra-sdk-stake",
- "penumbra-sdk-tct",
- "penumbra-sdk-transaction",
- "penumbra-sdk-txhash",
- "quartz-crypto",
- "rand_core 0.6.4",
- "serde",
- "serde_json",
- "tempfile",
- "tendermint",
- "tokio",
- "tonic",
- "tracing",
 ]
 
 [[package]]
@@ -4662,6 +4108,171 @@ dependencies = [
 ]
 
 [[package]]
+name = "quartz-app"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.21.7",
+ "bech32",
+ "bincode",
+ "bitvec",
+ "blake2b_simd",
+ "cfg-if",
+ "cnidarium",
+ "cnidarium-component",
+ "ed25519-consensus",
+ "futures",
+ "hex",
+ "ibc-proto",
+ "ibc-types",
+ "ics23",
+ "im",
+ "jmt",
+ "metrics",
+ "once_cell",
+ "parking_lot",
+ "prost",
+ "quartz-asset",
+ "quartz-compact-block",
+ "quartz-distributions",
+ "quartz-fee",
+ "quartz-keys",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-shielded-pool",
+ "quartz-stake",
+ "quartz-tct",
+ "quartz-tower-trace",
+ "quartz-transaction",
+ "quartz-txhash",
+ "rand 0.8.5",
+ "rand_chacha",
+ "rand_core 0.6.4",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_unit_struct",
+ "serde_with",
+ "sha2 0.10.8",
+ "tap",
+ "tempfile",
+ "tendermint",
+ "tendermint-config",
+ "tendermint-light-client-verifier",
+ "tendermint-proto",
+ "tokio",
+ "tokio-util 0.7.11",
+ "tonic",
+ "tonic-reflection",
+ "tonic-web",
+ "tower 0.4.13",
+ "tower-abci",
+ "tower-actor",
+ "tower-http 0.6.2",
+ "tower-service",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
+name = "quartz-app-tests"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "cnidarium",
+ "cnidarium-component",
+ "futures",
+ "quartz-app",
+ "quartz-asset",
+ "quartz-compact-block",
+ "quartz-crypto",
+ "quartz-fee",
+ "quartz-keys",
+ "quartz-mock-consensus",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-shielded-pool",
+ "quartz-stake",
+ "quartz-tct",
+ "quartz-test-subscriber",
+ "quartz-transaction",
+ "quartz-txhash",
+ "quartz-wallet",
+ "rand_core 0.6.4",
+ "serde_json",
+ "tap",
+ "tendermint",
+ "tokio",
+ "tower 0.4.13",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-asset"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "base64 0.21.7",
+ "lazy_static",
+ "once_cell",
+ "pbjson-types",
+ "proptest",
+ "quartz-crypto",
+ "quartz-num",
+ "quartz-proto",
+ "rand_core 0.6.4",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quartz-auto-https"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "axum-server",
+ "futures",
+ "rustls 0.23.21",
+ "rustls-acme",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-compact-block"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "blake2b_simd",
+ "bytes",
+ "cnidarium",
+ "cnidarium-component",
+ "futures",
+ "im",
+ "metrics",
+ "quartz-fee",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-shielded-pool",
+ "quartz-stake",
+ "quartz-tct",
+ "rand 0.8.5",
+ "rand_core 0.6.4",
+ "serde",
+ "tendermint",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tracing",
+]
+
+[[package]]
 name = "quartz-crypto"
 version = "2.1.1"
 dependencies = [
@@ -4691,6 +4302,395 @@ dependencies = [
  "thiserror 1.0.69",
  "x-wing",
  "zeroize",
+]
+
+[[package]]
+name = "quartz-distributions"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "cnidarium",
+ "cnidarium-component",
+ "getrandom 0.2.15",
+ "quartz-asset",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-sct",
+ "serde",
+ "tendermint",
+ "tonic",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-fee"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "blake2b_simd",
+ "bytes",
+ "cnidarium",
+ "cnidarium-component",
+ "getrandom 0.2.15",
+ "im",
+ "metrics",
+ "quartz-asset",
+ "quartz-num",
+ "quartz-proto",
+ "rand 0.8.5",
+ "rand_core 0.6.4",
+ "serde",
+ "tendermint",
+ "tonic",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-keys"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "hex",
+ "hmac",
+ "once_cell",
+ "pbkdf2 0.12.2",
+ "quartz-crypto",
+ "quartz-proto",
+ "rand_core 0.6.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.8",
+]
+
+[[package]]
+name = "quartz-mock-consensus"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "hex",
+ "prost",
+ "quartz-crypto",
+ "rand_core 0.6.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.8",
+ "tap",
+ "tendermint",
+ "tendermint-proto",
+ "tower 0.4.13",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-mock-tendermint-proxy"
+version = "2.1.1"
+dependencies = [
+ "hex",
+ "pbjson-types",
+ "quartz-mock-consensus",
+ "quartz-proto",
+ "tap",
+ "tendermint",
+ "tendermint-proto",
+ "tonic",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-num"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "ethnum",
+ "ibig",
+ "proptest",
+ "quartz-proto",
+ "rand 0.8.5",
+ "rand_core 0.6.4",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "quartz-proto"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bech32",
+ "bytes",
+ "chrono",
+ "cnidarium",
+ "futures",
+ "hex",
+ "http-body 1.0.1",
+ "http-body-util",
+ "ibc-proto",
+ "ibc-types",
+ "ics23",
+ "pbjson",
+ "pbjson-types",
+ "pin-project",
+ "prost",
+ "serde",
+ "serde_json",
+ "subtle-encoding",
+ "tendermint",
+ "tendermint-proto",
+ "tendermint-rpc",
+ "thiserror 1.0.69",
+ "tonic",
+ "tower 0.4.13",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-sct"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bincode",
+ "blake2b_simd",
+ "bytes",
+ "chrono",
+ "cnidarium",
+ "cnidarium-component",
+ "getrandom 0.2.15",
+ "hex",
+ "im",
+ "metrics",
+ "once_cell",
+ "pbjson-types",
+ "quartz-crypto",
+ "quartz-proto",
+ "quartz-tct",
+ "quartz-txhash",
+ "rand 0.8.5",
+ "rand_core 0.6.4",
+ "serde",
+ "tendermint",
+ "tonic",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-shielded-pool"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-stream",
+ "async-trait",
+ "cnidarium",
+ "cnidarium-component",
+ "futures",
+ "hex",
+ "im",
+ "metrics",
+ "prost",
+ "quartz-asset",
+ "quartz-crypto",
+ "quartz-keys",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-tct",
+ "quartz-txhash",
+ "rand 0.8.5",
+ "rand_chacha",
+ "rand_core 0.6.4",
+ "serde",
+ "tendermint",
+ "tokio",
+ "tonic",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-stake"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "async-stream",
+ "async-trait",
+ "base64 0.21.7",
+ "bech32",
+ "bitvec",
+ "cnidarium",
+ "cnidarium-component",
+ "ed25519-consensus",
+ "futures",
+ "getrandom 0.2.15",
+ "hex",
+ "im",
+ "metrics",
+ "once_cell",
+ "proptest",
+ "quartz-asset",
+ "quartz-crypto",
+ "quartz-distributions",
+ "quartz-keys",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-shielded-pool",
+ "quartz-tct",
+ "quartz-txhash",
+ "rand_chacha",
+ "rand_core 0.6.4",
+ "regex",
+ "serde",
+ "serde_unit_struct",
+ "serde_with",
+ "sha2 0.10.8",
+ "tap",
+ "tendermint",
+ "tokio",
+ "tonic",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "quartz-tct"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "hex",
+ "quartz-crypto",
+ "quartz-proto",
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "quartz-tendermint-proxy"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "futures",
+ "hex",
+ "http 1.2.0",
+ "metrics",
+ "pbjson-types",
+ "pin-project",
+ "pin-project-lite",
+ "quartz-proto",
+ "quartz-transaction",
+ "sha2 0.10.8",
+ "tap",
+ "tendermint",
+ "tendermint-config",
+ "tendermint-light-client-verifier",
+ "tendermint-proto",
+ "tendermint-rpc",
+ "tokio",
+ "tokio-stream",
+ "tokio-util 0.7.11",
+ "tonic",
+ "tower 0.4.13",
+ "tower-service",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "quartz-test-subscriber"
+version = "2.1.1"
+dependencies = [
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "quartz-tower-trace"
+version = "2.1.1"
+dependencies = [
+ "futures",
+ "hex",
+ "http 1.2.0",
+ "pin-project",
+ "pin-project-lite",
+ "sha2 0.10.8",
+ "tendermint",
+ "tendermint-proto",
+ "tokio",
+ "tokio-stream",
+ "tokio-util 0.7.11",
+ "tonic",
+ "tower 0.4.13",
+ "tower-service",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-transaction"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "blake2b_simd",
+ "quartz-asset",
+ "quartz-crypto",
+ "quartz-fee",
+ "quartz-keys",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-shielded-pool",
+ "quartz-stake",
+ "quartz-tct",
+ "quartz-txhash",
+ "rand_core 0.6.4",
+ "serde",
+ "sha2 0.10.8",
+ "thiserror 1.0.69",
+ "tracing",
+]
+
+[[package]]
+name = "quartz-txhash"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "blake2b_simd",
+ "hex",
+ "quartz-crypto",
+ "quartz-proto",
+ "serde",
+]
+
+[[package]]
+name = "quartz-wallet"
+version = "2.1.1"
+dependencies = [
+ "anyhow",
+ "base64 0.21.7",
+ "futures",
+ "quartz-asset",
+ "quartz-compact-block",
+ "quartz-crypto",
+ "quartz-fee",
+ "quartz-keys",
+ "quartz-num",
+ "quartz-proto",
+ "quartz-sct",
+ "quartz-shielded-pool",
+ "quartz-stake",
+ "quartz-tct",
+ "quartz-transaction",
+ "quartz-txhash",
+ "rand_core 0.6.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tendermint",
+ "tokio",
+ "tonic",
+ "tracing",
 ]
 
 [[package]]

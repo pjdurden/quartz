@@ -1,2 +1,2 @@
-//! The `penumbra-sdk-app-tests` crate stores workspace-wide test logic
-//! for the Penumbra app components.
+//! The `quartz-app-tests` crate stores workspace-wide test logic
+//! for the Quartz app components.

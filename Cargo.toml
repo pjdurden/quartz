@@ -45,7 +45,7 @@ shared-version = true
 # Format spec for the auto-generated git tag, based on new version for release.
 tag-name = "v{{version}}"
 # The message is required for an annotated tag to be created.
-tag-message                = "Penumbra version {{version}}"
+tag-message                = "Quartz version {{version}}"
 pre-release-commit-message = "chore: release version {{version}}"
 # Permit publishing to crates.io; local developers should run `cargo release --no-publish`
 # to prepare the git info, then pushing to remote with tag will trigger crates.io publication.
@@ -62,11 +62,11 @@ rate-limit = { existing-packages = 50 }
 allow-branch = ["*"]
 
 [workspace.package]
-authors    = ["Penumbra Labs <team@penumbralabs.xyz"]
+authors    = ["Quartz developers", "Penumbra Labs <team@penumbralabs.xyz>"]
 edition    = "2021"
 version    = "2.1.1"
-repository = "https://github.com/penumbra-zone/penumbra"
-homepage   = "https://penumbra.zone"
+repository = "https://github.com/pjdurden/quartz"
+homepage   = "https://github.com/pjdurden/quartz"
 license    = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
@@ -126,26 +126,26 @@ once_cell                        = { version = "1.8" }
 parking_lot                      = { version = "0.12.1" }
 pbjson                           = { version = "0.7.0" }
 pbjson-types                     = { version = "0.7.0" }
-penumbra-sdk-app                     = { default-features = false, version = "2.1.1", path = "crates/core/app" }
-penumbra-sdk-asset                   = { default-features = false, version = "2.1.1", path = "crates/core/asset" }
-penumbra-sdk-compact-block           = { default-features = false, version = "2.1.1", path = "crates/core/component/compact-block" }
-penumbra-sdk-distributions           = { default-features = false, version = "2.1.1", path = "crates/core/component/distributions" }
-penumbra-sdk-fee                     = { default-features = false, version = "2.1.1", path = "crates/core/component/fee" }
-penumbra-sdk-keys                    = { default-features = false, version = "2.1.1", path = "crates/core/keys" }
-penumbra-sdk-mock-consensus          = { version = "2.1.1", path = "crates/test/mock-consensus" }
-penumbra-sdk-mock-tendermint-proxy   = { version = "2.1.1", path = "crates/test/mock-tendermint-proxy" }
-penumbra-sdk-num                     = { default-features = false, version = "2.1.1", path = "crates/core/num" }
-penumbra-sdk-proto                   = { default-features = false, version = "2.1.1", path = "crates/proto" }
-penumbra-sdk-sct                     = { default-features = false, version = "2.1.1", path = "crates/core/component/sct" }
-penumbra-sdk-shielded-pool           = { default-features = false, version = "2.1.1", path = "crates/core/component/shielded-pool" }
-penumbra-sdk-stake                   = { default-features = false, version = "2.1.1", path = "crates/core/component/stake" }
+quartz-app                     = { default-features = false, version = "2.1.1", path = "crates/core/app" }
+quartz-asset                   = { default-features = false, version = "2.1.1", path = "crates/core/asset" }
+quartz-compact-block           = { default-features = false, version = "2.1.1", path = "crates/core/component/compact-block" }
+quartz-distributions           = { default-features = false, version = "2.1.1", path = "crates/core/component/distributions" }
+quartz-fee                     = { default-features = false, version = "2.1.1", path = "crates/core/component/fee" }
+quartz-keys                    = { default-features = false, version = "2.1.1", path = "crates/core/keys" }
+quartz-mock-consensus          = { version = "2.1.1", path = "crates/test/mock-consensus" }
+quartz-mock-tendermint-proxy   = { version = "2.1.1", path = "crates/test/mock-tendermint-proxy" }
+quartz-num                     = { default-features = false, version = "2.1.1", path = "crates/core/num" }
+quartz-proto                   = { default-features = false, version = "2.1.1", path = "crates/proto" }
+quartz-sct                     = { default-features = false, version = "2.1.1", path = "crates/core/component/sct" }
+quartz-shielded-pool           = { default-features = false, version = "2.1.1", path = "crates/core/component/shielded-pool" }
+quartz-stake                   = { default-features = false, version = "2.1.1", path = "crates/core/component/stake" }
 quartz-crypto                        = { version = "2.1.1", path = "crates/crypto/quartz-crypto" }
-penumbra-sdk-tct                     = { default-features = false, version = "2.1.1", path = "crates/crypto/tct" }
-penumbra-sdk-test-subscriber         = { version = "2.1.1", path = "crates/test/tracing-subscriber" }
-penumbra-sdk-tower-trace             = { version = "2.1.1", path = "crates/util/tower-trace" }
-penumbra-sdk-transaction             = { default-features = false, version = "2.1.1", path = "crates/core/transaction" }
-penumbra-sdk-txhash                  = { default-features = false, version = "2.1.1", path = "crates/core/txhash" }
-penumbra-sdk-wallet                  = { version = "2.1.1", path = "crates/wallet" }
+quartz-tct                     = { default-features = false, version = "2.1.1", path = "crates/crypto/tct" }
+quartz-test-subscriber         = { version = "2.1.1", path = "crates/test/tracing-subscriber" }
+quartz-tower-trace             = { version = "2.1.1", path = "crates/util/tower-trace" }
+quartz-transaction             = { default-features = false, version = "2.1.1", path = "crates/core/transaction" }
+quartz-txhash                  = { default-features = false, version = "2.1.1", path = "crates/core/txhash" }
+quartz-wallet                  = { version = "2.1.1", path = "crates/wallet" }
 pin-project                      = { version = "1.0.12" }
 pin-project-lite                 = { version = "0.2.9" }
 poseidon377                      = { version = "1.2.0" }

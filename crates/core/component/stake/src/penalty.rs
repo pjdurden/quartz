@@ -1,8 +1,8 @@
-use penumbra_sdk_proto::{penumbra::core::component::stake::v1 as pbs, DomainType};
+use quartz_proto::{quartz::core::component::stake::v1 as pbs, DomainType};
 use serde::{Deserialize, Serialize};
 
-use penumbra_sdk_asset::{asset, Balance, Value, STAKING_TOKEN_ASSET_ID};
-use penumbra_sdk_num::{fixpoint::U128x128, Amount};
+use quartz_asset::{asset, Balance, Value, STAKING_TOKEN_ASSET_ID};
+use quartz_num::{fixpoint::U128x128, Amount};
 
 /// Tracks slashing penalties applied to a validator in some epoch.
 ///

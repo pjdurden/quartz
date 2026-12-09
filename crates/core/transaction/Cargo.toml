@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-transaction"
+name = "quartz-transaction"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Core transaction data structures for Penumbra"
+description = "Core transaction data structures for Quartz"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -16,15 +16,15 @@ download-proving-keys = []
 [dependencies]
 anyhow = {workspace = true}
 blake2b_simd = {workspace = true}
-penumbra-sdk-asset = {workspace = true, default-features = false}
-penumbra-sdk-fee = {workspace = true, default-features = false}
-penumbra-sdk-keys = {workspace = true, default-features = false}
-penumbra-sdk-proto = {workspace = true, default-features = true}
-penumbra-sdk-sct = {workspace = true, default-features = false}
-penumbra-sdk-shielded-pool = {workspace = true, default-features = false}
-penumbra-sdk-stake = {workspace = true, default-features = false}
-penumbra-sdk-tct = {workspace = true, default-features = true }
-penumbra-sdk-txhash = {workspace = true, default-features = false}
+quartz-asset = {workspace = true, default-features = false}
+quartz-fee = {workspace = true, default-features = false}
+quartz-keys = {workspace = true, default-features = false}
+quartz-proto = {workspace = true, default-features = true}
+quartz-sct = {workspace = true, default-features = false}
+quartz-shielded-pool = {workspace = true, default-features = false}
+quartz-stake = {workspace = true, default-features = false}
+quartz-tct = {workspace = true, default-features = true }
+quartz-txhash = {workspace = true, default-features = false}
 quartz-crypto = {workspace = true}
 serde = {workspace = true, features = ["derive"]}
 sha2 = {workspace = true}

@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-num"
+name = "quartz-num"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Numerical data structures and implementations used by Penumbra"
+description = "Numerical data structures and implementations used by Quartz"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -15,7 +15,7 @@ parallel = []
 anyhow = {workspace = true}
 ethnum = {workspace = true}
 ibig = {workspace = true}
-penumbra-sdk-proto = {workspace = true, default-features = true}
+quartz-proto = {workspace = true, default-features = true}
 serde = {workspace = true, features = ["derive"]}
 thiserror = {workspace = true}
 

@@ -1,4 +1,4 @@
-use penumbra_sdk_proto::{penumbra::core::asset::v1 as pb, DomainType};
+use quartz_proto::{quartz::core::asset::v1 as pb, DomainType};
 use serde::{Deserialize, Serialize};
 /// An asset denomination.
 ///

@@ -20,7 +20,7 @@ mod transaction;
 /// Currently, there are only three impls, all of which are entangled with app-level data:
 ///
 /// - ProposalSubmit (which is entangled with the whole-application state)
-/// - Action (which needs to slot in the PenumbraHost for IBC action handling)
+/// - Action (which needs to slot in the QuartzHost for IBC action handling)
 /// - Transaction (which depends on the above)
 #[async_trait]
 pub trait AppActionHandler {

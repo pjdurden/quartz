@@ -1,25 +1,25 @@
 [package]
-name        = "penumbra-sdk-app"
+name        = "quartz-app"
 version     = { workspace = true }
 authors     = { workspace = true }
 edition     = { workspace = true}
 repository  = { workspace = true }
 homepage    = { workspace = true }
 license     = { workspace = true }
-description = "A stack of components implementing the Penumbra protocol"
+description = "A stack of components implementing the Quartz protocol"
 publish     = true
 
 [features]
 component = [
   "dep:cnidarium",
   "dep:cnidarium-component",
-  "penumbra-sdk-proto/cnidarium",
-  "penumbra-sdk-compact-block/component",
-  "penumbra-sdk-distributions/component",
-  "penumbra-sdk-fee/component",
-  "penumbra-sdk-sct/component",
-  "penumbra-sdk-shielded-pool/component",
-  "penumbra-sdk-stake/component",
+  "quartz-proto/cnidarium",
+  "quartz-compact-block/component",
+  "quartz-distributions/component",
+  "quartz-fee/component",
+  "quartz-sct/component",
+  "quartz-shielded-pool/component",
+  "quartz-stake/component",
   "dep:tonic",
   "dep:tonic-reflection",
   "dep:tonic-web"
@@ -48,20 +48,20 @@ jmt                              = { workspace = true }
 metrics                          = { workspace = true }
 once_cell                        = { workspace = true }
 parking_lot                      = { workspace = true }
-penumbra-sdk-asset                   = { workspace = true, default-features = true }
-penumbra-sdk-compact-block           = { workspace = true, default-features = false }
-penumbra-sdk-distributions           = { workspace = true, default-features = false }
-penumbra-sdk-fee                     = { workspace = true, default-features = false }
-penumbra-sdk-keys                    = { workspace = true, default-features = true }
-penumbra-sdk-num                     = { workspace = true, default-features = true }
-penumbra-sdk-proto                   = { workspace = true, default-features = true }
-penumbra-sdk-sct                     = { workspace = true, default-features = false }
-penumbra-sdk-shielded-pool           = { workspace = true, default-features = false }
-penumbra-sdk-stake                   = { workspace = true, default-features = false }
-penumbra-sdk-tct                     = { workspace = true, default-features = true }
-penumbra-sdk-tower-trace             = { workspace = true }
-penumbra-sdk-transaction             = { workspace = true, features = ["parallel"], default-features = true }
-penumbra-sdk-txhash                  = { workspace = true, default-features = true }
+quartz-asset                   = { workspace = true, default-features = true }
+quartz-compact-block           = { workspace = true, default-features = false }
+quartz-distributions           = { workspace = true, default-features = false }
+quartz-fee                     = { workspace = true, default-features = false }
+quartz-keys                    = { workspace = true, default-features = true }
+quartz-num                     = { workspace = true, default-features = true }
+quartz-proto                   = { workspace = true, default-features = true }
+quartz-sct                     = { workspace = true, default-features = false }
+quartz-shielded-pool           = { workspace = true, default-features = false }
+quartz-stake                   = { workspace = true, default-features = false }
+quartz-tct                     = { workspace = true, default-features = true }
+quartz-tower-trace             = { workspace = true }
+quartz-transaction             = { workspace = true, features = ["parallel"], default-features = true }
+quartz-txhash                  = { workspace = true, default-features = true }
 prost                            = { workspace = true }
 rand_chacha                      = { workspace = true }
 regex                            = { workspace = true }
@@ -88,7 +88,7 @@ url                              = { workspace = true }
 
 [dev-dependencies]
 ed25519-consensus                = { workspace = true }
-penumbra-sdk-proto               = { workspace = true, features = ["box-grpc"] }
+quartz-proto               = { workspace = true, features = ["box-grpc"] }
 rand                             = { workspace = true }
 rand_chacha                      = { workspace = true }
 rand_core                        = { workspace = true }

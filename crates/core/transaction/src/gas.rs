@@ -1,10 +1,10 @@
-use penumbra_sdk_fee::Gas;
-use penumbra_sdk_proto::DomainType;
-use penumbra_sdk_shielded_pool::Transfer;
-use penumbra_sdk_stake::{
+use quartz_crypto::encrypt::OUTPUT_CIPHERTEXT_SIZE;
+use quartz_fee::Gas;
+use quartz_proto::DomainType;
+use quartz_shielded_pool::Transfer;
+use quartz_stake::{
     validator::Definition as ValidatorDefinition, Delegate, Undelegate, UndelegateClaim,
 };
-use quartz_crypto::encrypt::OUTPUT_CIPHERTEXT_SIZE;
 
 use crate::{Action, Transaction};
 

@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-distributions"
+name = "quartz-distributions"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Distribution component implementation for Penumbra"
+description = "Distribution component implementation for Quartz"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -11,8 +11,8 @@ edition = {workspace = true}
 component = [
     "cnidarium-component",
     "cnidarium",
-    "penumbra-sdk-proto/cnidarium",
-    "penumbra-sdk-sct/component",
+    "quartz-proto/cnidarium",
+    "quartz-sct/component",
     "tonic",
 ]
 default = ["component"]
@@ -23,10 +23,10 @@ anyhow = {workspace = true}
 async-trait = {workspace = true}
 cnidarium = {workspace = true, optional = true, default-features = true}
 cnidarium-component = {workspace = true, optional = true, default-features = true}
-penumbra-sdk-asset = {workspace = true, default-features = false}
-penumbra-sdk-num = {workspace = true, default-features = false}
-penumbra-sdk-proto = {workspace = true, default-features = false}
-penumbra-sdk-sct = {workspace = true, default-features = false}
+quartz-asset = {workspace = true, default-features = false}
+quartz-num = {workspace = true, default-features = false}
+quartz-proto = {workspace = true, default-features = false}
+quartz-sct = {workspace = true, default-features = false}
 serde = {workspace = true, features = ["derive"]}
 tendermint = {workspace = true}
 tracing = {workspace = true}

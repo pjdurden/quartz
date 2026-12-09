@@ -1,5 +1,5 @@
-use penumbra_sdk_proto::{penumbra::core::txhash::v1 as pb, DomainType, Message, Name};
 use quartz_crypto::Digest;
+use quartz_proto::{quartz::core::txhash::v1 as pb, DomainType, Message, Name};
 
 /// A hash of a transaction's _effecting data_, describing its effects on the
 /// chain state.

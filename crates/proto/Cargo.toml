@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-proto"
+name = "quartz-proto"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Bindings and extension traits for Penumbra protobufs"
+description = "Bindings and extension traits for Quartz protobufs"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}

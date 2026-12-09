@@ -1,7 +1,7 @@
 //! Payment addresses.
 
-use penumbra_sdk_proto::{penumbra::core::keys::v1 as pb, DomainType};
 use quartz_crypto::Digest;
+use quartz_proto::{quartz::core::keys::v1 as pb, DomainType};
 use rand_core::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 
@@ -165,7 +165,7 @@ impl TryFrom<&[u8]> for Address {
 mod tests {
     use std::str::FromStr;
 
-    use penumbra_sdk_proto::Message;
+    use quartz_proto::Message;
     use rand_core::OsRng;
 
     use super::*;

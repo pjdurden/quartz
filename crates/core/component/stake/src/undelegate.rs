@@ -1,8 +1,8 @@
-use penumbra_sdk_asset::{Balance, Value};
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{penumbra::core::component::stake::v1 as pb, DomainType};
-use penumbra_sdk_sct::epoch::Epoch;
-use penumbra_sdk_txhash::{EffectHash, EffectingData};
+use quartz_asset::{Balance, Value};
+use quartz_num::Amount;
+use quartz_proto::{quartz::core::component::stake::v1 as pb, DomainType};
+use quartz_sct::epoch::Epoch;
+use quartz_txhash::{EffectHash, EffectingData};
 use serde::{Deserialize, Serialize};
 
 use crate::{DelegationToken, IdentityKey, UnbondingToken};

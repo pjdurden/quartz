@@ -1,15 +1,15 @@
 # Dev dependencies are considered circular.
-# Previously, this test suite was located in `penumbra-sdk-app`.
+# Previously, this test suite was located in `quartz-app`.
 # 
 [package]
-name        = "penumbra-sdk-app-tests"
+name        = "quartz-app-tests"
 version     = { workspace = true }
 authors     = { workspace = true }
 edition     = { workspace = true}
 repository  = { workspace = true }
 homepage    = { workspace = true }
 license     = { workspace = true }
-description = "Tests for the Penumbra app"
+description = "Tests for the Quartz app"
 publish     = false
 
 [dependencies]
@@ -22,22 +22,22 @@ cnidarium-component                  = { workspace = true, default-features = tr
 futures                              = { workspace = true }
 serde_json                           = { workspace = true }
 tower                                = { workspace = true, features = ["full"] }
-penumbra-sdk-app                     = { workspace = true, default-features = true }
-penumbra-sdk-asset                   = { workspace = true, default-features = true }
-penumbra-sdk-compact-block           = { workspace = true, default-features = true }
-penumbra-sdk-fee                     = { workspace = true, default-features = true }
-penumbra-sdk-keys                    = { workspace = true, default-features = true }
-penumbra-sdk-mock-consensus          = { workspace = true }
-penumbra-sdk-num                     = { workspace = true, default-features = true }
-penumbra-sdk-proto                   = { workspace = true, default-features = true }
-penumbra-sdk-sct                     = { workspace = true, default-features = true }
-penumbra-sdk-shielded-pool           = { workspace = true, default-features = true }
-penumbra-sdk-stake                   = { workspace = true, default-features = true }
-penumbra-sdk-tct                     = { workspace = true, default-features = true }
-penumbra-sdk-test-subscriber         = { workspace = true }
-penumbra-sdk-transaction             = { workspace = true, default-features = true }
-penumbra-sdk-txhash                  = { workspace = true, default-features = true }
-penumbra-sdk-wallet                  = { workspace = true }
+quartz-app                     = { workspace = true, default-features = true }
+quartz-asset                   = { workspace = true, default-features = true }
+quartz-compact-block           = { workspace = true, default-features = true }
+quartz-fee                     = { workspace = true, default-features = true }
+quartz-keys                    = { workspace = true, default-features = true }
+quartz-mock-consensus          = { workspace = true }
+quartz-num                     = { workspace = true, default-features = true }
+quartz-proto                   = { workspace = true, default-features = true }
+quartz-sct                     = { workspace = true, default-features = true }
+quartz-shielded-pool           = { workspace = true, default-features = true }
+quartz-stake                   = { workspace = true, default-features = true }
+quartz-tct                     = { workspace = true, default-features = true }
+quartz-test-subscriber         = { workspace = true }
+quartz-transaction             = { workspace = true, default-features = true }
+quartz-txhash                  = { workspace = true, default-features = true }
+quartz-wallet                  = { workspace = true }
 quartz-crypto                        = { workspace = true }
 rand_core                            = { workspace = true }
 tap                                  = { workspace = true }

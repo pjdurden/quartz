@@ -1,7 +1,7 @@
 use anyhow::Context as _;
-use penumbra_sdk_asset::{Value, STAKING_TOKEN_ASSET_ID, STAKING_TOKEN_DENOM};
-use penumbra_sdk_keys::Address;
-use penumbra_sdk_stake::{validator::BondingState, DelegationToken, IdentityKey, UnbondingToken};
+use quartz_asset::{Value, STAKING_TOKEN_ASSET_ID, STAKING_TOKEN_DENOM};
+use quartz_keys::Address;
+use quartz_stake::{validator::BondingState, DelegationToken, IdentityKey, UnbondingToken};
 use rand_core::OsRng;
 
 use crate::app::App;
@@ -155,7 +155,7 @@ fn resolve_undelegation(
     app: &mut App,
     amount: &str,
     from: &Option<String>,
-) -> anyhow::Result<(IdentityKey, penumbra_sdk_num::Amount)> {
+) -> anyhow::Result<(IdentityKey, quartz_num::Amount)> {
     let state = app.state()?;
     let cache = state.asset_cache();
     let from: Option<IdentityKey> = from

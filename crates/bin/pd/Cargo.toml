@@ -3,7 +3,7 @@ name = "pd"
 version = { workspace = true }
 authors = { workspace = true }
 edition = { workspace = true }
-description = "The node software for the Penumbra Zone"
+description = "The node software for the Quartz Zone"
 repository = { workspace = true }
 homepage = { workspace = true }
 license = { workspace = true }
@@ -56,22 +56,22 @@ metrics-util                     = "0.18.0"
 mime_guess                       = "2"
 once_cell                        = { workspace = true }
 pbjson-types                     = { workspace = true }
-penumbra-sdk-app                     = { workspace = true, default-features = true }
-penumbra-sdk-asset                   = { workspace = true, default-features = true }
-penumbra-sdk-auto-https              = { version = "2.1.1", path = "../../util/auto-https" }
-penumbra-sdk-compact-block           = { workspace = true, default-features = true }
-penumbra-sdk-fee                     = { workspace = true, default-features = true }
-penumbra-sdk-keys                    = { workspace = true, default-features = true }
+quartz-app                     = { workspace = true, default-features = true }
+quartz-asset                   = { workspace = true, default-features = true }
+quartz-auto-https              = { version = "2.1.1", path = "../../util/auto-https" }
+quartz-compact-block           = { workspace = true, default-features = true }
+quartz-fee                     = { workspace = true, default-features = true }
+quartz-keys                    = { workspace = true, default-features = true }
 quartz-crypto                    = { workspace = true }
-penumbra-sdk-num                     = { workspace = true, default-features = true }
-penumbra-sdk-proto                   = { workspace = true, default-features = true }
-penumbra-sdk-sct                     = { workspace = true, default-features = true }
-penumbra-sdk-shielded-pool           = { workspace = true, features = ["parallel"], default-features = true }
-penumbra-sdk-stake                   = { workspace = true, features = ["parallel"], default-features = true }
-penumbra-sdk-tct                     = { workspace = true, default-features = true }
-penumbra-sdk-tendermint-proxy        = { version = "2.1.1", path = "../../util/tendermint-proxy" }
-penumbra-sdk-tower-trace             = { workspace = true }
-penumbra-sdk-transaction             = { workspace = true, default-features = true }
+quartz-num                     = { workspace = true, default-features = true }
+quartz-proto                   = { workspace = true, default-features = true }
+quartz-sct                     = { workspace = true, default-features = true }
+quartz-shielded-pool           = { workspace = true, features = ["parallel"], default-features = true }
+quartz-stake                   = { workspace = true, features = ["parallel"], default-features = true }
+quartz-tct                     = { workspace = true, default-features = true }
+quartz-tendermint-proxy        = { version = "2.1.1", path = "../../util/tendermint-proxy" }
+quartz-tower-trace             = { workspace = true }
+quartz-transaction             = { workspace = true, default-features = true }
 pin-project                      = { workspace = true }
 pin-project-lite                 = { workspace = true }
 prost                            = { workspace = true }

@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-shielded-pool"
+name = "quartz-shielded-pool"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Multi-asset shielded pool implementation for Penumbra"
+description = "Multi-asset shielded pool implementation for Quartz"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -11,8 +11,8 @@ edition = {workspace = true}
 component = [
     "cnidarium-component",
     "cnidarium",
-    "penumbra-sdk-proto/cnidarium",
-    "penumbra-sdk-sct/component",
+    "quartz-proto/cnidarium",
+    "quartz-sct/component",
     "tonic",
     "tokio",
 ]
@@ -31,16 +31,16 @@ futures = {workspace = true}
 hex = {workspace = true}
 im = {workspace = true}
 metrics = {workspace = true}
-penumbra-sdk-asset = {workspace = true, default-features = false}
-penumbra-sdk-keys = {workspace = true, default-features = false}
-penumbra-sdk-num = {workspace = true, default-features = false}
-penumbra-sdk-proto = {workspace = true, default-features = false}
-penumbra-sdk-sct = {workspace = true, default-features = false}
-penumbra-sdk-tct = {workspace = true, default-features = true}
+quartz-asset = {workspace = true, default-features = false}
+quartz-keys = {workspace = true, default-features = false}
+quartz-num = {workspace = true, default-features = false}
+quartz-proto = {workspace = true, default-features = false}
+quartz-sct = {workspace = true, default-features = false}
+quartz-tct = {workspace = true, default-features = true}
 quartz-crypto = {workspace = true}
 rand_chacha = {workspace = true}
 tokio = {workspace = true, optional = true, features = ["rt"]}
-penumbra-sdk-txhash = {workspace = true, default-features = false}
+quartz-txhash = {workspace = true, default-features = false}
 prost = {workspace = true}
 rand = {workspace = true}
 rand_core = {workspace = true, features = ["getrandom"]}

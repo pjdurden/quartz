@@ -10,11 +10,9 @@ use anyhow::Result;
 use async_trait::async_trait;
 use cnidarium::{StateRead, StateWrite};
 use futures::{Future, FutureExt};
-use penumbra_sdk_asset::Value;
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{
-    state::future::DomainFuture, DomainType, StateReadProto, StateWriteProto,
-};
+use quartz_asset::Value;
+use quartz_num::Amount;
+use quartz_proto::{state::future::DomainFuture, DomainType, StateReadProto, StateWriteProto};
 use std::pin::Pin;
 use tendermint::PublicKey;
 use tracing::instrument;
@@ -145,7 +143,7 @@ pub trait ValidatorDataRead: StateRead {
     }
 
     // Tendermint validators are referenced to us by their Tendermint consensus key,
-    // but we reference them by their Penumbra identity key.
+    // but we reference them by their Quartz identity key.
     async fn get_validator_definition_by_consensus_key(
         &self,
         ck: &PublicKey,
@@ -278,7 +276,7 @@ pub trait ValidatorPoolDeposit: StateWrite {
             .await
             .expect("no deserialization error expected")
         {
-            use penumbra_sdk_sct::component::clock::EpochRead;
+            use quartz_sct::component::clock::EpochRead;
             let current_epoch = self.get_current_epoch().await.expect("epoch is always set");
             rate.build_delegate(current_epoch, unbonded_deposit)
                 .delegation_value()

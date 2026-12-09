@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
-use penumbra_sdk_keys::keys::{SeedPhrase, SpendKey, WalletId};
-use penumbra_sdk_proto::serializers::bech32str;
+use quartz_keys::keys::{SeedPhrase, SpendKey, WalletId};
+use quartz_proto::serializers::bech32str;
 
 #[test]
 fn wallet_id_to_bech32() {

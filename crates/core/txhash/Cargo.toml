@@ -1,8 +1,8 @@
 [package]
-name = "penumbra-sdk-txhash"
+name = "quartz-txhash"
 authors = {workspace = true}
 repository = {workspace = true}
-description = "Produce Penumbra tx effecting data and authorization hashes"
+description = "Produce Quartz tx effecting data and authorization hashes"
 version = {workspace = true}
 license = {workspace = true}
 edition = {workspace = true}
@@ -11,6 +11,6 @@ edition = {workspace = true}
 anyhow = {workspace = true}
 blake2b_simd = {workspace = true}
 hex = {workspace = true}
-penumbra-sdk-proto = {workspace = true, default-features = false}
+quartz-proto = {workspace = true, default-features = false}
 quartz-crypto = {workspace = true}
 serde = {workspace = true}

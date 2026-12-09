@@ -6,21 +6,21 @@ use cnidarium::{ArcStateDeltaExt, Snapshot, StateDelta, StateRead, StateWrite, S
 use cnidarium_component::Component;
 use ibc_types::core::connection::ChainId;
 use jmt::RootHash;
-use penumbra_sdk_compact_block::component::CompactBlockManager;
-use penumbra_sdk_distributions::component::{Distributions, StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_fee::component::{FeeComponent, StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_proto::core::app::v1::TransactionsByHeightResponse;
-use penumbra_sdk_proto::DomainType;
-use penumbra_sdk_sct::component::clock::EpochRead;
-use penumbra_sdk_sct::component::sct::Sct;
-use penumbra_sdk_sct::component::{StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_sct::epoch::Epoch;
-use penumbra_sdk_shielded_pool::component::{ShieldedPool, StateReadExt as _, StateWriteExt as _};
-use penumbra_sdk_stake::component::{
+use prost::Message as _;
+use quartz_compact_block::component::CompactBlockManager;
+use quartz_distributions::component::{Distributions, StateReadExt as _, StateWriteExt as _};
+use quartz_fee::component::{FeeComponent, StateReadExt as _, StateWriteExt as _};
+use quartz_proto::core::app::v1::TransactionsByHeightResponse;
+use quartz_proto::DomainType;
+use quartz_sct::component::clock::EpochRead;
+use quartz_sct::component::sct::Sct;
+use quartz_sct::component::{StateReadExt as _, StateWriteExt as _};
+use quartz_sct::epoch::Epoch;
+use quartz_shielded_pool::component::{ShieldedPool, StateReadExt as _, StateWriteExt as _};
+use quartz_stake::component::{
     stake::ConsensusUpdateRead, Staking, StateReadExt as _, StateWriteExt as _,
 };
-use penumbra_sdk_transaction::Transaction;
-use prost::Message as _;
+use quartz_transaction::Transaction;
 use tendermint::abci::{self, Event};
 
 use tendermint::v0_37::abci::{request, response};
@@ -45,7 +45,7 @@ pub const MAX_TRANSACTION_SIZE_BYTES: usize = 1024 * 1024;
 /// The maximum size of the evidence portion of a block (64KB).
 pub const MAX_EVIDENCE_SIZE_BYTES: usize = 64 * 1024;
 
-/// The Penumbra application, written as a bundle of [`Component`]s.
+/// The Quartz application, written as a bundle of [`Component`]s.
 ///
 /// The [`App`] is not a [`Component`], but
 /// it constructs the components and exposes a [`commit`](App::commit) that
@@ -412,7 +412,7 @@ impl App {
                 .expect("must be able to finish compact block");
 
             // set the epoch for the next block
-            penumbra_sdk_sct::component::clock::EpochManager::put_epoch_by_height(
+            quartz_sct::component::clock::EpochManager::put_epoch_by_height(
                 &mut state_tx,
                 current_height + 1,
                 Epoch {
@@ -424,7 +424,7 @@ impl App {
             self.apply(state_tx)
         } else {
             // set the epoch for the next block
-            penumbra_sdk_sct::component::clock::EpochManager::put_epoch_by_height(
+            quartz_sct::component::clock::EpochManager::put_epoch_by_height(
                 &mut state_tx,
                 current_height + 1,
                 current_epoch,
@@ -554,10 +554,10 @@ pub trait StateReadExt: StateRead {
 
 impl<
         T: StateRead
-            + penumbra_sdk_stake::StateReadExt
-            + penumbra_sdk_fee::component::StateReadExt
-            + penumbra_sdk_sct::component::clock::EpochRead
-            + penumbra_sdk_distributions::component::StateReadExt
+            + quartz_stake::StateReadExt
+            + quartz_fee::component::StateReadExt
+            + quartz_sct::component::clock::EpochRead
+            + quartz_distributions::component::StateReadExt
             + ?Sized,
     > StateReadExt for T
 {
@@ -577,7 +577,7 @@ pub trait StateWriteExt: StateWrite {
     async fn put_block_transaction(
         &mut self,
         height: u64,
-        transaction: penumbra_sdk_proto::core::transaction::v1::Transaction,
+        transaction: quartz_proto::core::transaction::v1::Transaction,
     ) -> Result<()> {
         // Extend the existing transactions with the new one.
         let mut transactions_response = self.transactions_by_height(height).await?;

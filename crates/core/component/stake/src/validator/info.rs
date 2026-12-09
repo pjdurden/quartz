@@ -1,5 +1,5 @@
-use penumbra_sdk_proto::{
-    core::component::stake::v1::ValidatorInfoResponse, penumbra::core::component::stake::v1 as pb,
+use quartz_proto::{
+    core::component::stake::v1::ValidatorInfoResponse, quartz::core::component::stake::v1 as pb,
     DomainType,
 };
 use serde::{Deserialize, Serialize};

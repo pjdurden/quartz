@@ -2,7 +2,7 @@ use std::io::Read as _;
 use std::path::Path;
 
 use anyhow::Context as _;
-use penumbra_sdk_keys::{FullViewingKey, SeedPhrase, SpendKey};
+use quartz_keys::{FullViewingKey, SeedPhrase, SpendKey};
 use rand_core::OsRng;
 
 use crate::config::{PcliConfig, CONFIG_FILE};

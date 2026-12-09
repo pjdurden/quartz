@@ -1,13 +1,13 @@
 use std::convert::TryFrom;
 
 use anyhow::{Context, Result};
-use penumbra_sdk_proto::penumbra::core::component::compact_block::v1::{self as pb};
-use penumbra_sdk_shielded_pool::NotePayload;
-use penumbra_sdk_tct::StateCommitment;
+use quartz_proto::quartz::core::component::compact_block::v1::{self as pb};
+use quartz_shielded_pool::NotePayload;
+use quartz_tct::StateCommitment;
 
 use serde::{Deserialize, Serialize};
 
-use penumbra_sdk_sct::CommitmentSource;
+use quartz_sct::CommitmentSource;
 
 /// A new note, as clients see it in a compact block.
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use anyhow::Result;
 use async_trait::async_trait;
 use cnidarium::{StateRead, StateWrite};
-use penumbra_sdk_transaction::Action;
-use penumbra_sdk_txhash::TransactionContext;
+use quartz_transaction::Action;
+use quartz_txhash::TransactionContext;
 
 use super::AppActionHandler;
 use cnidarium_component::ActionHandler as _;

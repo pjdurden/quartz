@@ -1,7 +1,7 @@
 //! Parsing and printing of amounts.
 
 use anyhow::Context as _;
-use penumbra_sdk_asset::{asset, Value, STAKING_TOKEN_DENOM};
+use quartz_asset::{asset, Value, STAKING_TOKEN_DENOM};
 
 /// Parses an amount given on the command line.
 ///
@@ -38,7 +38,7 @@ pub fn format_value(value: Value, cache: &asset::Cache) -> String {
 
 #[cfg(test)]
 mod tests {
-    use penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID;
+    use quartz_asset::STAKING_TOKEN_ASSET_ID;
 
     use super::*;
 

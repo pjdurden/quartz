@@ -328,7 +328,7 @@ pub static REGISTRY: Lazy<Registry> = Lazy::new(|| {
         )
         .add_asset(
             // Note: this regex must be in sync with DelegationToken::try_from
-            // and VALIDATOR_IDENTITY_BECH32_PREFIX in the penumbra-stake crate
+            // and VALIDATOR_IDENTITY_BECH32_PREFIX in the quartz-stake crate
             // TODO: this doesn't restrict the length of the bech32 encoding
             "^udelegation_(?P<data>quartzvalid1[a-zA-HJ-NP-Z0-9]+)$",
             &[
@@ -354,7 +354,7 @@ pub static REGISTRY: Lazy<Registry> = Lazy::new(|| {
         )
         .add_asset(
             // Note: this regex must be in sync with UnbondingToken::try_from
-            // and VALIDATOR_IDENTITY_BECH32_PREFIX in the penumbra-stake crate
+            // and VALIDATOR_IDENTITY_BECH32_PREFIX in the quartz-stake crate
             // TODO: this doesn't restrict the length of the bech32 encoding
             "^uunbonding_(?P<data>start_at_(?P<start>[0-9]+)_(?P<validator>quartzvalid1[a-zA-HJ-NP-Z0-9]+))$",
             &[

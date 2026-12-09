@@ -1,5 +1,5 @@
 use anyhow::Result;
-use penumbra_sdk_transaction::Transaction;
+use quartz_transaction::Transaction;
 
 /// The public balance rule: the actions release exactly the fee.
 pub(super) fn balance_is_zero(tx: &Transaction) -> Result<()> {

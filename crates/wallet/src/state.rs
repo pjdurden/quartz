@@ -10,13 +10,13 @@ use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::{anyhow, bail, ensure, Context};
-use penumbra_sdk_asset::{asset, Value};
-use penumbra_sdk_compact_block::CompactBlock;
-use penumbra_sdk_fee::GasPrices;
-use penumbra_sdk_keys::{Address, FullViewingKey};
-use penumbra_sdk_sct::{epoch::Epoch, CommitmentSource, Nullifier};
-use penumbra_sdk_shielded_pool::Note;
-use penumbra_sdk_tct as tct;
+use quartz_asset::{asset, Value};
+use quartz_compact_block::CompactBlock;
+use quartz_fee::GasPrices;
+use quartz_keys::{Address, FullViewingKey};
+use quartz_sct::{epoch::Epoch, CommitmentSource, Nullifier};
+use quartz_shielded_pool::Note;
+use quartz_tct as tct;
 use serde::{Deserialize, Serialize};
 
 /// Version of the on-disk format. Bump it when the format changes; an old
@@ -493,7 +493,7 @@ impl WalletState {
 /// The tree as base64 of its compact binary encoding.
 mod tree_bytes {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
-    use penumbra_sdk_tct::Tree;
+    use quartz_tct::Tree;
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(tree: &Tree, serializer: S) -> Result<S::Ok, S::Error> {

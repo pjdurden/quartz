@@ -1,19 +1,19 @@
 //! Logic for creating a new testnet configuration.
 //! Used for deploying (approximately weekly) testnets
-//! for Penumbra.
+//! for Quartz.
 use crate::network::config::{get_network_dir, NetworkTendermintConfig, ValidatorKeys};
 use anyhow::{Context, Result};
-use penumbra_sdk_app::{app::MAX_BLOCK_TXS_PAYLOAD_BYTES, params::AppParameters};
-use penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID;
-use penumbra_sdk_fee::genesis::Content as FeeContent;
-use penumbra_sdk_keys::Address;
-use penumbra_sdk_sct::genesis::Content as SctContent;
-use penumbra_sdk_sct::params::SctParameters;
-use penumbra_sdk_shielded_pool::{
+use quartz_app::{app::MAX_BLOCK_TXS_PAYLOAD_BYTES, params::AppParameters};
+use quartz_asset::STAKING_TOKEN_ASSET_ID;
+use quartz_fee::genesis::Content as FeeContent;
+use quartz_keys::Address;
+use quartz_sct::genesis::Content as SctContent;
+use quartz_sct::params::SctParameters;
+use quartz_shielded_pool::{
     genesis::{self as shielded_pool_genesis, Allocation, Content as ShieldedPoolContent},
     params::ShieldedPoolParameters,
 };
-use penumbra_sdk_stake::{
+use quartz_stake::{
     genesis::Content as StakeContent, params::StakeParameters, validator::Validator,
     DelegationToken, FundingStream, FundingStreams, IdentityKey,
 };
@@ -30,13 +30,13 @@ use tendermint::consensus::params::AbciParams;
 use tendermint::{node, public_key::Algorithm, Genesis, Time};
 use tendermint_config::net::Address as TendermintAddress;
 
-/// Represents a Penumbra network config, including initial validators
+/// Represents a Quartz network config, including initial validators
 /// and allocations at genesis time.
 pub struct NetworkConfig {
     /// The name of the network
     pub name: String,
     /// The Tendermint genesis for initial chain state.
-    pub genesis: Genesis<penumbra_sdk_app::genesis::AppState>,
+    pub genesis: Genesis<quartz_app::genesis::AppState>,
     /// Path to local directory where config files will be written to
     pub network_dir: PathBuf,
     /// Set of validators at genesis. Uses the convenient wrapper type
@@ -95,7 +95,7 @@ impl NetworkConfig {
             tracing::info!(%address, "adding dynamic allocation to genesis");
             allocations.extend(NetworkAllocation::simple(address));
         }
-        // Convert to domain type, for use with other Penumbra interfaces.
+        // Convert to domain type, for use with other Quartz interfaces.
         // We do this conversion once and store it in the struct for convenience.
         let validators: anyhow::Result<Vec<Validator>> =
             network_validators.iter().map(|v| v.try_into()).collect();
@@ -162,7 +162,7 @@ impl NetworkConfig {
 
     /// Prepare a set of initial [Allocation]s present at genesis. Optionally reads allocation
     /// files a CSV file, otherwise falls back to the historical requests of the testnet faucet
-    /// in the Penumbra Discord channel.
+    /// in the Quartz Discord channel.
     fn collect_allocations(
         allocations_input_file: Option<PathBuf>,
     ) -> anyhow::Result<Vec<Allocation>> {
@@ -208,7 +208,7 @@ impl NetworkConfig {
         epoch_duration: Option<u64>,
         unbonding_delay: Option<u64>,
         gas_price_simple: Option<u64>,
-    ) -> anyhow::Result<penumbra_sdk_app::genesis::Content> {
+    ) -> anyhow::Result<quartz_app::genesis::Content> {
         // Look up default app params, so we can fill in defaults.
         let default_app_params = AppParameters::default();
 
@@ -216,7 +216,7 @@ impl NetworkConfig {
         // cost, so the default is a small price rather than zero.
         let gas_price_simple = gas_price_simple.unwrap_or(DEFAULT_GAS_PRICE_SIMPLE);
 
-        let app_state = penumbra_sdk_app::genesis::Content {
+        let app_state = quartz_app::genesis::Content {
             chain_id: chain_id.to_string(),
             stake_content: StakeContent {
                 validators: validators.into_iter().map(Into::into).collect(),
@@ -229,8 +229,8 @@ impl NetworkConfig {
                 },
             },
             fee_content: FeeContent {
-                fee_params: penumbra_sdk_fee::params::FeeParameters {
-                    fixed_gas_prices: penumbra_sdk_fee::GasPrices {
+                fee_params: quartz_fee::params::FeeParameters {
+                    fixed_gas_prices: quartz_fee::GasPrices {
                         block_space_price: gas_price_simple,
                         compact_block_space_price: gas_price_simple,
                         verification_price: gas_price_simple,
@@ -256,10 +256,10 @@ impl NetworkConfig {
         Ok(app_state)
     }
 
-    /// Build Tendermint genesis data, based on Penumbra initial application state.
+    /// Build Tendermint genesis data, based on Quartz initial application state.
     pub(crate) fn make_genesis(
-        app_state: penumbra_sdk_app::genesis::Content,
-    ) -> anyhow::Result<Genesis<penumbra_sdk_app::genesis::AppState>> {
+        app_state: quartz_app::genesis::Content,
+    ) -> anyhow::Result<Genesis<quartz_app::genesis::AppState>> {
         // Use now as genesis time
         let genesis_time = Time::from_unix_timestamp(
             SystemTime::now()
@@ -285,7 +285,7 @@ impl NetworkConfig {
                     // previous block's validator signatures (3.4KB each)
                     // and evidence.
                     max_bytes: (MAX_BLOCK_TXS_PAYLOAD_BYTES + 2 * 1024 * 1024) as u64,
-                    // Set to infinity since a chain running Penumbra won't use
+                    // Set to infinity since a chain running Quartz won't use
                     // cometbft's notion of gas.
                     max_gas: -1,
                     // Minimum time increment between consecutive blocks.
@@ -308,7 +308,7 @@ impl NetworkConfig {
             },
             // always empty in genesis json
             app_hash: tendermint::AppHash::default(),
-            app_state: penumbra_sdk_app::genesis::AppState::Content(app_state),
+            app_state: quartz_app::genesis::AppState::Content(app_state),
             // Set empty validator set for Tendermint config, which falls back to reading
             // validators from the AppState, via ResponseInitChain:
             // https://docs.tendermint.com/v0.32/tendermint-core/using-tendermint.html
@@ -444,7 +444,7 @@ impl NetworkAllocation {
             address: address.clone(),
             raw_denom: "uquartz".into(),
             // The `uquartz` base denom is millionths, so `10^6 * n`
-            // results in `n` `penumbra` tokens.
+            // results in `n` `quartz` tokens.
             raw_amount: (100_000 * 10u128.pow(6)).into(),
         }]
     }
@@ -563,7 +563,7 @@ impl Default for NetworkValidator {
     }
 }
 
-// The core Penumbra logic deals with `Validator`s, to make sure our convenient
+// The core Quartz logic deals with `Validator`s, to make sure our convenient
 // wrapper type can resolve as a `Validator` when needed.
 impl TryFrom<&NetworkValidator> for Validator {
     type Error = anyhow::Error;
@@ -675,7 +675,7 @@ mod tests {
 
     #[test]
     fn parse_allocations_from_good_csv() -> anyhow::Result<()> {
-        let address = penumbra_sdk_keys::test_keys::ADDRESS_0.clone();
+        let address = quartz_keys::test_keys::ADDRESS_0.clone();
         let validator = IdentityKey([7u8; 32]);
         let delegation_denom = DelegationToken::from(&validator).denom().to_string();
         let csv_content = format!(
@@ -700,7 +700,7 @@ mod tests {
     #[test]
     fn parse_allocations_from_bad_csv() -> anyhow::Result<()> {
         let csv_content = r#"
-"amount","denom","address"\n"100000","udelegation_quartzvalid1jzcc6vsm29am9ggs8z0d7s9jk9uf8tfrqg7hglc9ufs7r23nu5yqtw77ex","penumbra1rqcd3hfvkvc04c4c9vc0ac87lh4y0z8l28k4xp6d0cnd5jc6f6k0neuzp6zdwtpwyfpswtdzv9jzqtpjn5t6wh96pfx3flq2dhqgc42u7c06kj57dl39w2xm6tg0wh4zc8kjjk"\n"100000","uquartz","penumbra1rqcd3hfvkvc04c4c9vc0ac87lh4y0z8l28k4xp6d0cnd5jc6f6k0neuzp6zdwtpwyfpswtdzv9jzqtpjn5t6wh96pfx3flq2dhqgc42u7c06kj57dl39w2xm6tg0wh4zc8kjjk"\n"100000","udelegation_quartzvalid1p2hfuch2p8rshyc90qa23gqk82s74tqcu3x2x3y5tfwpzth4vvrq2gv283","penumbra1xq2e9x7uhfzezwunvazdamlxepf4jr5htsuqnzlsahuayyqxjjwg9lk0aytwm6wfj3jy29rv2kdpen57903s8wxv3jmqwj6m6v5jgn6y2cypfd03rke652k8wmavxra7e9wkrg"\n"100000","uquartz","penumbra1xq2e9x7uhfzezwunvazdamlxepf4jr5htsuqnzlsahuayyqxjjwg9lk0aytwm6wfj3jy29rv2kdpen57903s8wxv3jmqwj6m6v5jgn6y2cypfd03rke652k8wmavxra7e9wkrg"\n"100000","udelegation_quartzvalid182k8x46hg5vx3ez8ec58ze5yd6a3q4q3fkx45ddt5jahnzz0xyyqdtz7hc","penumbra100zd92fg6x27wc0mlu48cd6phq420u7ep59kzdalg2cq66mjkyl0xr54z0c64gectnj44mv5k2vyjjsz5gyd5gq33a6wnqzvgu2fz7namz7usazsl6p8wza83gcpwt8q76rc4y"\n"100000","uquartz","penumbra100zd92fg6x27wc0mlu48cd6phq420u7ep59kzdalg2cq66mjkyl0xr54z0c64gectnj44mv5k2vyjjsz5gyd5gq33a6wnqzvgu2fz7namz7usazsl6p8wza83gcpwt8q76rc4y"\n"100000","udelegation_quartzvalid1t2hr2lj5n2jt3hftzjw3strjllnakc7jtw234d229x3zakhaqsqsg9yarw","penumbra1xap8sgefy9rl2nfvsse0h4y6c25hy2n20ymr5w7hs28m9xemt3tmz88atyulswumc32sv7h937wnfhyct282de66zm75nk6ywq3d4r32p5ju0cnscj2rraesnrxr9lvk6hcazp"\n"100000","uquartz","penumbra1xap8sgefy9rl2nfvsse0h4y6c25hy2n20ymr5w7hs28m9xemt3tmz88atyulswumc32sv7h937wnfhyct282de66zm75nk6ywq3d4r32p5ju0cnscj2rraesnrxr9lvk6hcazp"\n
+"amount","denom","address"\n"100000","udelegation_quartzvalid1jzcc6vsm29am9ggs8z0d7s9jk9uf8tfrqg7hglc9ufs7r23nu5yqtw77ex","quartz1rqcd3hfvkvc04c4c9vc0ac87lh4y0z8l28k4xp6d0cnd5jc6f6k0neuzp6zdwtpwyfpswtdzv9jzqtpjn5t6wh96pfx3flq2dhqgc42u7c06kj57dl39w2xm6tg0wh4zc8kjjk"\n"100000","uquartz","quartz1rqcd3hfvkvc04c4c9vc0ac87lh4y0z8l28k4xp6d0cnd5jc6f6k0neuzp6zdwtpwyfpswtdzv9jzqtpjn5t6wh96pfx3flq2dhqgc42u7c06kj57dl39w2xm6tg0wh4zc8kjjk"\n"100000","udelegation_quartzvalid1p2hfuch2p8rshyc90qa23gqk82s74tqcu3x2x3y5tfwpzth4vvrq2gv283","quartz1xq2e9x7uhfzezwunvazdamlxepf4jr5htsuqnzlsahuayyqxjjwg9lk0aytwm6wfj3jy29rv2kdpen57903s8wxv3jmqwj6m6v5jgn6y2cypfd03rke652k8wmavxra7e9wkrg"\n"100000","uquartz","quartz1xq2e9x7uhfzezwunvazdamlxepf4jr5htsuqnzlsahuayyqxjjwg9lk0aytwm6wfj3jy29rv2kdpen57903s8wxv3jmqwj6m6v5jgn6y2cypfd03rke652k8wmavxra7e9wkrg"\n"100000","udelegation_quartzvalid182k8x46hg5vx3ez8ec58ze5yd6a3q4q3fkx45ddt5jahnzz0xyyqdtz7hc","quartz100zd92fg6x27wc0mlu48cd6phq420u7ep59kzdalg2cq66mjkyl0xr54z0c64gectnj44mv5k2vyjjsz5gyd5gq33a6wnqzvgu2fz7namz7usazsl6p8wza83gcpwt8q76rc4y"\n"100000","uquartz","quartz100zd92fg6x27wc0mlu48cd6phq420u7ep59kzdalg2cq66mjkyl0xr54z0c64gectnj44mv5k2vyjjsz5gyd5gq33a6wnqzvgu2fz7namz7usazsl6p8wza83gcpwt8q76rc4y"\n"100000","udelegation_quartzvalid1t2hr2lj5n2jt3hftzjw3strjllnakc7jtw234d229x3zakhaqsqsg9yarw","quartz1xap8sgefy9rl2nfvsse0h4y6c25hy2n20ymr5w7hs28m9xemt3tmz88atyulswumc32sv7h937wnfhyct282de66zm75nk6ywq3d4r32p5ju0cnscj2rraesnrxr9lvk6hcazp"\n"100000","uquartz","quartz1xap8sgefy9rl2nfvsse0h4y6c25hy2n20ymr5w7hs28m9xemt3tmz88atyulswumc32sv7h937wnfhyct282de66zm75nk6ywq3d4r32p5ju0cnscj2rraesnrxr9lvk6hcazp"\n
 "#;
         let result = NetworkAllocation::from_reader(csv_content.as_bytes());
         assert!(result.is_err());
@@ -728,8 +728,7 @@ mod tests {
         assert_eq!(testnet_config.name, "test-chain-1234");
         assert_eq!(testnet_config.genesis.validators.len(), 0);
         // No external address template was given, so only 1 validator will be present.
-        let penumbra_sdk_app::genesis::AppState::Content(app_state) =
-            testnet_config.genesis.app_state
+        let quartz_app::genesis::AppState::Content(app_state) = testnet_config.genesis.app_state
         else {
             unimplemented!("TODO: support checkpointed app state")
         };
@@ -758,8 +757,7 @@ mod tests {
         )?;
         assert_eq!(testnet_config.name, "test-chain-4567");
         assert_eq!(testnet_config.genesis.validators.len(), 0);
-        let penumbra_sdk_app::genesis::AppState::Content(app_state) =
-            testnet_config.genesis.app_state
+        let quartz_app::genesis::AppState::Content(app_state) = testnet_config.genesis.app_state
         else {
             unimplemented!("TODO: support checkpointed app state")
         };

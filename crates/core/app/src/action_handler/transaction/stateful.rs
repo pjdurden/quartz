@@ -1,7 +1,7 @@
 use anyhow::{ensure, Result};
 use cnidarium::StateRead;
-use penumbra_sdk_sct::component::clock::EpochRead;
-use penumbra_sdk_transaction::{Transaction, TransactionParameters};
+use quartz_sct::component::clock::EpochRead;
+use quartz_transaction::{Transaction, TransactionParameters};
 
 use crate::app::StateReadExt;
 

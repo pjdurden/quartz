@@ -1,11 +1,11 @@
-use penumbra_sdk_distributions::DistributionsParameters;
-use penumbra_sdk_fee::FeeParameters;
-use penumbra_sdk_proto::core::app::v1 as pb;
-use penumbra_sdk_proto::view::v1 as pb_view;
-use penumbra_sdk_proto::DomainType;
-use penumbra_sdk_sct::params::SctParameters;
-use penumbra_sdk_shielded_pool::params::ShieldedPoolParameters;
-use penumbra_sdk_stake::params::StakeParameters;
+use quartz_distributions::DistributionsParameters;
+use quartz_fee::FeeParameters;
+use quartz_proto::core::app::v1 as pb;
+use quartz_proto::view::v1 as pb_view;
+use quartz_proto::DomainType;
+use quartz_sct::params::SctParameters;
+use quartz_shielded_pool::params::ShieldedPoolParameters;
+use quartz_stake::params::StakeParameters;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq, Eq)]

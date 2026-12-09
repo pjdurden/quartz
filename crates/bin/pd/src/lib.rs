@@ -1,4 +1,4 @@
-//! Source code for the Penumbra node software.
+//! Source code for the Quartz node software.
 #![allow(clippy::clone_on_copy)]
 #![deny(clippy::unwrap_used)]
 #![recursion_limit = "512"]
@@ -12,4 +12,4 @@ pub mod export;
 pub mod network;
 
 pub use crate::metrics::register_metrics;
-pub use penumbra_sdk_app::app::App;
+pub use quartz_app::app::App;

@@ -41,8 +41,6 @@ the spec.
 | `vendor` | tendermint-rs with the ML-DSA-65 key type |
 | `deployments` | local network scripts, systemd units, container build |
 
-Crate and protobuf package names still carry the `penumbra` prefix.
-
 ## Tests
 
     ./x test --release --workspace

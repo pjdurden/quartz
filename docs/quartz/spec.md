@@ -143,7 +143,7 @@ by inserting their roots are unchanged. A transfer may use the root after any pa
 as its anchor.
 
 The tree is implemented in `quartz-crypto` as a sparse binary tree that keeps only the
-paths the wallet asked to witness; the `penumbra-sdk-tct` crate is now a thin layer over
+paths the wallet asked to witness; the `quartz-tct` crate is now a thin layer over
 it.
 
 ## 6. Transfer proof
@@ -371,11 +371,10 @@ Open, to resolve before a public testnet:
 
 1. Review status of Plonky3's hiding FRI (section 6.2).
 2. Confirm the key-anonymity claim for X-Wing ciphertexts (section 7).
-3. Protobuf package names and Rust crate names still say `penumbra`.
-4. Independent review of the transfer circuit and of the consensus patches; neither
+3. Independent review of the transfer circuit and of the consensus patches; neither
    has had one.
-5. Load testing with a realistic validator count (signature and vote sizes, section 10).
-6. The wallet keeps its spend key unencrypted on disk.
+4. Load testing with a realistic validator count (signature and vote sizes, section 10).
+5. The wallet keeps its spend key unencrypted on disk.
 
 Deferred beyond v1: diversified addresses, hardware-wallet spending, private
 multi-asset, selective disclosure of single transactions, swaps, bridges, proof

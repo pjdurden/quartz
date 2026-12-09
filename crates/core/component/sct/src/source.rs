@@ -1,6 +1,6 @@
 use anyhow::anyhow;
-use penumbra_sdk_proto::{core::component::sct::v1 as pb, DomainType};
-use penumbra_sdk_txhash::TransactionId;
+use quartz_proto::{core::component::sct::v1 as pb, DomainType};
+use quartz_txhash::TransactionId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]

@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use penumbra_sdk_num::Amount;
+use quartz_num::Amount;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{btree_map, BTreeMap},
@@ -16,7 +16,7 @@ mod imbalance;
 mod iter;
 use imbalance::{Imbalance, Sign};
 
-use penumbra_sdk_proto::{penumbra::core::asset::v1 as pb, DomainType};
+use quartz_proto::{quartz::core::asset::v1 as pb, DomainType};
 
 /// A `Balance` is a "vector of [`Value`]s", where some values may be required, while others may be
 /// provided. For a transaction to be valid, its balance must be zero.
@@ -294,9 +294,9 @@ mod test {
         STAKING_TOKEN_ASSET_ID,
     };
     use once_cell::sync::Lazy;
-    use penumbra_sdk_proto::core::num::v1::Amount as ProtoAmount;
     use proptest::prelude::*;
     use quartz_crypto::Digest;
+    use quartz_proto::core::num::v1::Amount as ProtoAmount;
     use rand_core::OsRng;
 
     use super::*;

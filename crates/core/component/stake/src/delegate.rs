@@ -1,7 +1,7 @@
-use penumbra_sdk_asset::{Balance, Value, STAKING_TOKEN_ASSET_ID};
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{penumbra::core::component::stake::v1 as pb, DomainType};
-use penumbra_sdk_txhash::{EffectHash, EffectingData};
+use quartz_asset::{Balance, Value, STAKING_TOKEN_ASSET_ID};
+use quartz_num::Amount;
+use quartz_proto::{quartz::core::component::stake::v1 as pb, DomainType};
+use quartz_txhash::{EffectHash, EffectingData};
 use serde::{Deserialize, Serialize};
 
 use crate::{DelegationToken, IdentityKey};
@@ -104,8 +104,8 @@ impl TryFrom<pb::Delegate> for Delegate {
 mod tests {
     use super::*;
     use crate::{Penalty, Undelegate};
-    use penumbra_sdk_proto::core::component::stake::v1 as pbs;
-    use penumbra_sdk_sct::epoch::Epoch;
+    use quartz_proto::core::component::stake::v1 as pbs;
+    use quartz_sct::epoch::Epoch;
 
     /// Staking actions carry public amounts that the balance rule lets cancel
     /// against each other, so absurd amounts must be refused when decoding,
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_penalty_above_one_is_refused_at_decode() {
-        let two = penumbra_sdk_num::fixpoint::U128x128::from(2u128);
+        let two = quartz_num::fixpoint::U128x128::from(2u128);
         let proto = pbs::Penalty {
             inner: <[u8; 32]>::from(two).to_vec(),
         };

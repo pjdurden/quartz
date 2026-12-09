@@ -1,8 +1,6 @@
 use anyhow::{anyhow, Context as _};
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{
-    penumbra::core::component::distributions::v1 as pb, DomainType, Name as _,
-};
+use quartz_num::Amount;
+use quartz_proto::{quartz::core::component::distributions::v1 as pb, DomainType, Name as _};
 
 #[derive(Clone, Debug)]
 pub struct EventLqtPoolSizeIncrease {

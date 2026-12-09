@@ -1,5 +1,5 @@
-use penumbra_sdk_proto::{penumbra::core::keys::v1 as pb, DomainType};
 use quartz_crypto::Digest;
+use quartz_proto::{quartz::core::keys::v1 as pb, DomainType};
 use serde::{Deserialize, Serialize};
 
 use super::{IncomingViewingKey, WalletId};

@@ -6,8 +6,8 @@ use std::{
 };
 
 use anyhow::Context;
-use penumbra_sdk_num::Amount;
-use penumbra_sdk_proto::{penumbra::core::asset::v1 as pb, DomainType};
+use quartz_num::Amount;
+use quartz_proto::{quartz::core::asset::v1 as pb, DomainType};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 

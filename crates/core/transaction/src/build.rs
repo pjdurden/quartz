@@ -1,12 +1,12 @@
-use penumbra_sdk_shielded_pool::UnprovenTransfer;
-use penumbra_sdk_txhash::EffectingData;
+use quartz_shielded_pool::UnprovenTransfer;
+use quartz_txhash::EffectingData;
 
 use crate::{
     gas::{transfer_gas_cost, GasCost},
     memo::MemoCiphertext,
     Action, Transaction, TransactionBody, TransactionParameters,
 };
-use penumbra_sdk_fee::Gas;
+use quartz_fee::Gas;
 
 /// An action of a transaction that is still being built.
 #[derive(Clone)]
@@ -95,13 +95,13 @@ impl UnprovenTransaction {
 
 #[cfg(test)]
 mod tests {
-    use penumbra_sdk_asset::{Value, STAKING_TOKEN_ASSET_ID};
-    use penumbra_sdk_fee::Fee;
-    use penumbra_sdk_proto::DomainType;
-    use penumbra_sdk_shielded_pool::{
+    use quartz_asset::{Value, STAKING_TOKEN_ASSET_ID};
+    use quartz_fee::Fee;
+    use quartz_proto::DomainType;
+    use quartz_shielded_pool::{
         Note, SpendAuthority, TransferInput, TransferRecipient, UnprovenTransfer,
     };
-    use penumbra_sdk_tct as tct;
+    use quartz_tct as tct;
     use rand_core::OsRng;
 
     use super::*;
