@@ -187,6 +187,10 @@ impl<AB: AirBuilder<F = F>> Air<AB> for TransferAir {
                     - p[P_VSIGN].clone() * r,
             );
             builder.when_first_row().assert_zero(cur(COL_ACC + limb));
+            // The balance also restarts from zero after the last row of the
+            // schedule, so the statement holds for every repetition of the
+            // schedule and not only in a trace of exactly `ROWS` rows.
+            builder.assert_zero((AB::Expr::ONE - p[P_NOT_LAST].clone()) * nxt(COL_ACC + limb));
         }
         for i in 4..DIGEST {
             builder.assert_zero(p[P_S_R_VAL].clone() * cur(COL_R + i));
@@ -218,11 +222,14 @@ impl<AB: AirBuilder<F = F>> Air<AB> for TransferAir {
             } else {
                 AB::Expr::ZERO
             };
-            builder.when_last_row().assert_zero(
-                cur(COL_ACC + limb) + public[PUB_IN + limb].clone()
-                    - public[PUB_OUT + limb].clone()
-                    + carry_in
-                    - carry_out.clone() * two_16,
+            // Checked on the last row of the schedule (and so of every
+            // repetition of it), not merely on the last row of the trace.
+            builder.assert_zero(
+                (AB::Expr::ONE - p[P_NOT_LAST].clone())
+                    * (cur(COL_ACC + limb) + public[PUB_IN + limb].clone()
+                        - public[PUB_OUT + limb].clone()
+                        + carry_in
+                        - carry_out.clone() * two_16),
             );
             carry_in = carry_out;
         }

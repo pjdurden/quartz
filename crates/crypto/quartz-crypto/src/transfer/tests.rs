@@ -250,3 +250,66 @@ fn garbage_proofs_are_rejected_without_panicking() {
     proof.0.truncate(middle);
     assert!(verify(&f.public, &proof).is_err());
 }
+
+/// Builds a proof over a trace of twice the proper height for a statement
+/// that creates money: the schedule repeats, and the second repetition's
+/// running balance starts wherever the forger likes.
+fn tall_forgery() -> (TransferPublic, Proof) {
+    use p3_field::PrimeCharacteristicRing;
+    use p3_matrix::dense::RowMajorMatrix;
+
+    use super::layout::{COL_ACC, COL_BITS, NUM_COLS, ROWS};
+
+    let mut f = fixture();
+    f.witness.outputs[0].value += 1_000_000;
+    republish(&mut f);
+    let single = trace::build(&f.public, &f.witness).values;
+    let mut second = single.clone();
+    let last = (ROWS - 1) * NUM_COLS;
+    // No carries on the last row, and a balance that is whatever makes the
+    // final equation hold.
+    for bit in 0..15 {
+        second[last + COL_BITS + bit] = F::ZERO;
+    }
+    let lane = |v: u64, limb: usize| F::from_u32(((v >> (16 * limb)) & 0xffff) as u32);
+    for limb in 0..4 {
+        let target = lane(f.public.pub_out, limb) - lane(f.public.pub_in, limb);
+        let delta = target - second[last + COL_ACC + limb];
+        for row in 0..ROWS {
+            second[row * NUM_COLS + COL_ACC + limb] += delta;
+        }
+    }
+    let mut values = single;
+    values.extend(second);
+    let trace = RowMajorMatrix::new(values, NUM_COLS);
+    let proof = p3_uni_stark::prove(&config(), &TransferAir::new(), trace, &f.public.values())
+        .expect("the prover runs");
+    (f.public, proof)
+}
+
+/// The statement is only meaningful for a trace of exactly the scheduled
+/// height; a proof over a taller trace must be refused.
+#[test]
+fn a_proof_over_a_taller_trace_is_refused() {
+    let (public, proof) = tall_forgery();
+    let bytes = postcard::to_allocvec(&proof).unwrap();
+    assert!(bytes.len() < MAX_PROOF_SIZE);
+    assert_eq!(
+        verify(&public, &TransferProof(bytes)),
+        Err(VerifyError::Invalid)
+    );
+}
+
+/// Independently of the height check, the constraints themselves do not let
+/// a repetition of the schedule start with a non-zero balance.
+#[test]
+fn the_constraints_alone_refuse_a_repeated_schedule() {
+    let (public, proof) = tall_forgery();
+    assert!(p3_uni_stark::verify(
+        &verifier_config(),
+        &TransferAir::new(),
+        &proof,
+        &public.values()
+    )
+    .is_err());
+}

@@ -202,10 +202,17 @@ Both are indistinguishable from real ones on chain.
 - Measured: proofs of 176 to 178 kB (the size varies slightly from proof to proof),
   about 40 ms to prove and 16 ms to verify on a laptop, 119 bits of proven and 128 bits
   of conjectured soundness. Verifiers refuse proofs
-  larger than 400 kB before parsing them.
+  larger than 200 kB before parsing them.
+- The trace height is part of the statement. A proof names its height, and verifiers
+  accept only the scheduled one (128 rows, 256 with the zero-knowledge rows). The
+  constraints also restart the balance at the end of every repetition of the schedule,
+  so a taller trace would gain nothing even without that check.
+- The verifier uses no randomness.
 
-The parameters, the circuit description and the Poseidon2 constants are hashed into the
-transcript. Changing any of them is a consensus change.
+A fixed string naming the statement version and the parameters is absorbed into the
+transcript first, followed by the trace shape and the public values. The constraints
+and the Poseidon2 constants are not themselves hashed in: they are fixed by the
+software version. Changing any of them is a consensus change and must change the string.
 
 **Open**: an independent review of Plonky3's hiding FRI. Zero knowledge of every transfer
 rests on it. This must be resolved before any network with real value.

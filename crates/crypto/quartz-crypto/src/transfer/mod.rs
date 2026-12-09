@@ -32,6 +32,10 @@ pub const LOG_BLOWUP: usize = 4;
 pub const NUM_QUERIES: usize = 54;
 pub const QUERY_POW_BITS: usize = 16;
 pub const MAX_LOG_ARITY: usize = 3;
+/// The height a proof must name: log2 of the 128 trace rows, plus one for the
+/// random rows the zero-knowledge layer interleaves. The statement is defined
+/// for this height only.
+pub const DEGREE_BITS: usize = 8;
 /// Upper bound on an encoded proof accepted by the verifier.
 pub const MAX_PROOF_SIZE: usize = 200 * 1024;
 
@@ -67,19 +71,21 @@ fn os_rng() -> StdRng {
     StdRng::try_from_rng(&mut SysRng).expect("operating system randomness is available")
 }
 
-fn mmcs() -> (ValMmcs, ChallengeMmcs) {
+/// The verifier never uses its random generators (they only blind the
+/// prover's commitments), so it gets fixed ones: verification must not depend
+/// on the operating system, or validators could disagree about a proof.
+fn fixed_rng() -> StdRng {
+    StdRng::seed_from_u64(0)
+}
+
+fn mmcs(rng: fn() -> StdRng) -> (ValMmcs, ChallengeMmcs) {
     let u64_hash = U64Hash::new(KeccakF {});
-    let val_mmcs = ValMmcs::new(
-        FieldHash::new(u64_hash),
-        Compress::new(u64_hash),
-        0,
-        os_rng(),
-    );
+    let val_mmcs = ValMmcs::new(FieldHash::new(u64_hash), Compress::new(u64_hash), 0, rng());
     let challenge_mmcs = ChallengeMmcs::new(val_mmcs.clone());
     (val_mmcs, challenge_mmcs)
 }
 
-fn fri_params() -> FriParameters<ChallengeMmcs> {
+fn fri_params(rng: fn() -> StdRng) -> FriParameters<ChallengeMmcs> {
     FriParameters {
         log_blowup: LOG_BLOWUP,
         log_final_poly_len: 0,
@@ -88,12 +94,20 @@ fn fri_params() -> FriParameters<ChallengeMmcs> {
         batch_proof_of_work_bits: 0,
         commit_proof_of_work_bits: 0,
         query_proof_of_work_bits: QUERY_POW_BITS,
-        mmcs: mmcs().1,
+        mmcs: mmcs(rng).1,
     }
 }
 
 fn config() -> Config {
-    let pcs = Pcs::new(Dft::default(), mmcs().0, fri_params(), EXT, os_rng());
+    config_with(os_rng)
+}
+
+fn verifier_config() -> Config {
+    config_with(fixed_rng)
+}
+
+fn config_with(rng: fn() -> StdRng) -> Config {
+    let pcs = Pcs::new(Dft::default(), mmcs(rng).0, fri_params(rng), EXT, rng());
     let challenger = Challenger::from_hasher(TRANSCRIPT_DOMAIN.to_vec(), ByteHash {});
     StarkConfig::new(pcs, challenger)
 }
@@ -346,7 +360,12 @@ pub fn verify(public: &TransferPublic, proof: &TransferProof) -> Result<(), Veri
         if !rest.is_empty() {
             return Err(VerifyError::Malformed);
         }
-        p3_uni_stark::verify(&config(), &TransferAir::new(), &decoded, &values)
+        // The trace height is part of the statement: the proof names it, and
+        // only the scheduled height is accepted.
+        if decoded.degree_bits != DEGREE_BITS {
+            return Err(VerifyError::Invalid);
+        }
+        p3_uni_stark::verify(&verifier_config(), &TransferAir::new(), &decoded, &values)
             .map_err(|_| VerifyError::Invalid)
     });
     outcome.unwrap_or(Err(VerifyError::Invalid))
@@ -360,7 +379,7 @@ pub fn security_bits() -> (usize, usize) {
         AirLayout, ConjecturedSecurity, OpeningShape, ProvenSecurity, StarkSecurityParams,
     };
     let air = TransferAir::new();
-    let fri = fri_params();
+    let fri = fri_params(fixed_rng);
     let log_rows = ROWS.trailing_zeros() as usize;
     let params = StarkSecurityParams::from_air::<Val, Challenge, _>(
         fri.security_regime(),
