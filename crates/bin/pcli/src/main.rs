@@ -1,7 +1,7 @@
 //! `pcli`: the command-line wallet for Quartz.
 //!
-//! The wallet keeps two files in its home directory: `config.toml` (keys and
-//! the node address) and `wallet.json` (what it has learned from the chain).
+//! The wallet keeps two files in its home directory: `config.toml` (keys,
+//! with the spend key encrypted under the wallet password, and the node address) and `wallet.json` (what it has learned from the chain).
 //! Commands that need chain data first sync with the node, then act.
 #![deny(clippy::unwrap_used)]
 
@@ -9,6 +9,7 @@ mod app;
 mod command;
 mod config;
 mod format;
+mod keystore;
 mod opt;
 
 use clap::Parser as _;

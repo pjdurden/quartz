@@ -24,6 +24,11 @@ pub struct Opt {
     #[clap(long, env = "PCLI_NODE", global = true)]
     pub node: Option<String>,
 
+    /// A file holding the wallet password, for use without a terminal.
+    /// Without it, the password is asked for when it is needed.
+    #[clap(long, env = "PCLI_PASSWORD_FILE", global = true)]
+    pub password_file: Option<PathBuf>,
+
     #[clap(subcommand)]
     pub command: Command,
 }
@@ -39,15 +44,16 @@ impl Opt {
     pub async fn run(self) -> anyhow::Result<()> {
         match self.command {
             // `init` creates the configuration, so it cannot load one.
-            Command::Init(cmd) => cmd.exec(&self.home, self.node),
+            Command::Init(cmd) => cmd.exec(&self.home, self.node, self.password_file.as_deref()),
             command => {
-                let mut app = App::load(&self.home, self.node)?;
+                let mut app = App::load(&self.home, self.node, self.password_file)?;
                 match command {
                     Command::Init(_) => unreachable!("handled above"),
                     Command::View(cmd) => cmd.exec(&mut app).await,
                     Command::Tx(cmd) => cmd.exec(&mut app).await,
                     Command::Validator(cmd) => cmd.exec(&mut app).await,
                     Command::Query(cmd) => cmd.exec(&mut app).await,
+                    Command::Password(cmd) => cmd.exec(&mut app),
                 }
             }
         }

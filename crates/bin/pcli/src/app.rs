@@ -28,10 +28,18 @@ pub struct App {
     state: Option<WalletState>,
     /// Connected on first use.
     node: Option<NodeClient>,
+    /// Where to read the wallet password from instead of asking for it.
+    password_file: Option<PathBuf>,
+    /// The spend key, once decrypted.
+    unlocked: Option<SpendKey>,
 }
 
 impl App {
-    pub fn load(home: &Path, node_override: Option<String>) -> anyhow::Result<Self> {
+    pub fn load(
+        home: &Path,
+        node_override: Option<String>,
+        password_file: Option<PathBuf>,
+    ) -> anyhow::Result<Self> {
         let config = PcliConfig::load(&home.join(CONFIG_FILE))?;
         let node_url = node_override.unwrap_or_else(|| config.grpc_url.clone());
         Ok(Self {
@@ -40,6 +48,8 @@ impl App {
             node_url,
             state: None,
             node: None,
+            password_file,
+            unlocked: None,
         })
     }
 
@@ -47,12 +57,30 @@ impl App {
         self.home.join(STATE_FILE)
     }
 
-    /// The spend key, or an explanation if this is a view-only wallet.
-    pub fn spend_key(&self) -> anyhow::Result<&SpendKey> {
-        self.config
-            .spend_key
-            .as_ref()
-            .context("this is a view-only wallet: it has no spend key, so it cannot do this")
+    pub fn config_path(&self) -> PathBuf {
+        self.home.join(CONFIG_FILE)
+    }
+
+    /// The spend key, or an explanation if this is a view-only wallet. Asks
+    /// for the wallet password the first time, if the key is encrypted.
+    pub fn spend_key(&mut self) -> anyhow::Result<SpendKey> {
+        if let Some(spend_key) = &self.config.spend_key {
+            return Ok(spend_key.clone());
+        }
+        if self.unlocked.is_none() {
+            let encrypted =
+                self.config.encrypted_spend_key.as_ref().context(
+                    "this is a view-only wallet: it has no spend key, so it cannot do this",
+                )?;
+            let password = crate::keystore::ask_password(self.password_file.as_deref())?;
+            let spend_key = crate::keystore::decrypt(encrypted, &password)?;
+            anyhow::ensure!(
+                spend_key.full_viewing_key() == &self.config.full_viewing_key,
+                "the encrypted spend key belongs to a different wallet than the configuration"
+            );
+            self.unlocked = Some(spend_key);
+        }
+        Ok(self.unlocked.clone().expect("just unlocked"))
     }
 
     /// The connection to the node, made on first use.
@@ -150,7 +178,7 @@ impl App {
         plan: impl FnOnce(&Planner<'_>) -> Result<T, quartz_wallet::PlanError>,
     ) -> anyhow::Result<T> {
         let chain = self.chain_context().await?;
-        let spend_key = self.spend_key()?.clone();
+        let spend_key = self.spend_key()?;
         let planner = Planner::new(self.state()?, &spend_key, chain)?;
         plan(&planner).map_err(|error| anyhow::anyhow!("{error}"))
     }

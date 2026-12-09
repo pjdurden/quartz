@@ -21,8 +21,11 @@ pub mod snapshot;
 mod events;
 
 /// Returns a newly instantiated ABCI [`Server`], backed by the provided [`Storage`].
-pub fn new(
+///
+/// With a halt height, the node stops once the block at that height is committed.
+pub fn new_with_halt_height(
     storage: Storage,
+    halt_height: Option<u64>,
 ) -> Server<
     // These bounds ensure that the server can be bound to a TCP port, or a Unix socket.
     impl tower_service::Service<
@@ -50,7 +53,10 @@ pub fn new(
             req.create_span()
         }))
         .layer(EventIndexLayer::index_all())
-        .service(Consensus::new(storage.clone()));
+        .service(Consensus::new_with_halt_height(
+            storage.clone(),
+            halt_height,
+        ));
     let mempool = tower::ServiceBuilder::new()
         .layer(request_span::layer(|req: &MempoolRequest| {
             use quartz_tower_trace::v037::RequestExt;
@@ -80,7 +86,7 @@ mod bounds_test {
     async fn servers_can_listen() {
         let storage: cnidarium::Storage = todo!();
         let addr: std::net::SocketAddr = todo!();
-        let server = super::new(storage).listen_tcp(addr);
+        let server = super::new_with_halt_height(storage, None).listen_tcp(addr);
         drop(server);
     }
 }

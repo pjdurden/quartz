@@ -24,6 +24,8 @@ Needs Rust 1.95, a C compiler with libclang, Go 1.27 or newer, and git.
 ## Try it on one machine
 
     deployments/scripts/devnet-smoke-test.sh      # starts a network, makes payments, delegates
+    deployments/scripts/devnet-join-test.sh       # a new node becomes a validator
+    deployments/scripts/devnet-upgrade-test.sh    # coordinated halt and restart
     deployments/scripts/run-local-testnet.sh 4    # just run four validators; Ctrl-C to stop
 
 ## Start a new network
@@ -64,7 +66,7 @@ that validator's secrets:
 Each validator operator imports the wallet and should then keep the file
 offline:
 
-    pcli init import-spend-key validator_spend_key.txt
+    pcli init import-spend-key validator_spend_key.txt   # asks for a new wallet password
 
 Start a node (systemd units are in `deployments/systemd`):
 
@@ -110,6 +112,7 @@ and upload it again.
 ## Wallet
 
     pcli init                         # new wallet; --seed-phrase-stdin to restore
+    pcli password set                 # change the wallet password
     pcli view address | balance | notes | sync
     pcli tx send 12.5 --to quartz1... --memo "thanks"
     pcli tx sweep                     # merge many small notes
@@ -119,10 +122,44 @@ and upload it again.
     pcli query validator list
 
 Addresses are long (about 2,000 characters) because they contain a
-post-quantum encryption key; `--to-file` reads one from a file. The wallet's
-key is stored unencrypted in its `config.toml`, readable only by its owner.
+post-quantum encryption key; `--to-file` reads one from a file.
+
+`pcli init` asks for a password and stores the spend key encrypted under it
+(Argon2id and ChaCha20-Poly1305) in `config.toml`. Commands that spend ask for
+the password; viewing the balance does not need it. For use without a
+terminal, give `--password-file <file>` (or set `PCLI_PASSWORD_FILE`). A
+forgotten password cannot be recovered: restore the wallet from its seed
+phrase instead. `pcli init --unencrypted` stores the key without a password,
+for tests and scripts only.
+
 A transaction spends at most eight notes of an asset; `tx sweep` merges notes
 when a payment needs more.
+
+## Upgrading a running network
+
+Rule changes are made by stopping every validator at the same block and
+restarting them on the new version. There is no on-chain vote: validators
+agree on the version and the height among themselves.
+
+1. Agree on a halt height `H` comfortably in the future, and on the release
+   to switch to.
+2. Every node operator restarts `pd` with `--halt-height H` (or
+   `QUARTZ_PD_HALT_HEIGHT=H`) before the chain gets there. Each node commits
+   block `H`, then stops and refuses to start again while that setting is
+   present. `cometbft-quartz` stops making progress; stop it too.
+3. Install the new `pd` (and `cometbft-quartz`, if it changed).
+4. Run `pd migrate --home <dir>/pd`. It brings the node's data to the new
+   version, or reports that nothing needs doing.
+5. Start `pd` without `--halt-height`, then `cometbft-quartz`. The chain
+   continues from block `H + 1` once validators with more than two thirds of
+   the stake are back.
+
+A validator that does not set the halt height keeps running the old rules
+and will disagree with the others from `H + 1`; it must then stop, upgrade
+and resync. A node that syncs from the first block later has to run the old
+version up to `H` (with `--halt-height H`) and the new one afterwards.
+`deployments/scripts/devnet-upgrade-test.sh` runs the whole procedure on a
+local network.
 
 ## Limits to know about
 
@@ -131,7 +168,8 @@ when a payment needs more.
 - A validator's signature is 3.3 kB, so blocks grow with the validator set
   (about 340 kB per 100 validators).
 - External signers such as tmkms do not support these keys.
-- There is no upgrade or governance mechanism: changing the rules means
-  starting a new chain or coordinating a manual upgrade.
+- Upgrades are coordinated between validators off-chain (see above); there
+  is no on-chain governance. An upgrade can change the rules from a given
+  height, but not rewrite balances or other existing consensus state.
 - See `docs/quartz/spec.md`, section 11, for cryptographic review items that
   are still open. Do not put real value on a network before they are closed.

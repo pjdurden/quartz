@@ -8,20 +8,52 @@ use super::APP_VERSION;
 
 fn version_to_software_version(version: u64) -> &'static str {
     match version {
-        1 => "v0.70.x",
-        2 => "v0.73.x",
-        3 => "v0.74.x",
-        4 => "v0.75.x",
-        5 => "v0.76.x",
-        6 => "v0.77.x",
-        7 => "v0.79.x",
-        8 => "v0.80.x",
-        9 => "v0.81.x",
-        10 => "v1.4.x",
-        11 => "v2.0.x",
-        12 => "v2.1.x",
+        1 => "v0.1.x",
         _ => "unknown",
     }
+}
+
+/// Changes to a node's data that a new version needs, applied by
+/// `pd migrate` while the node is stopped.
+///
+/// `from` is the version the data is at; the function brings it to `from + 1`.
+/// Only changes outside the consensus state belong here (indexes, caches):
+/// the consensus state is covered by the application hash that validators
+/// have already signed for the last block. Changes to the rules themselves
+/// need no migration; they take effect when validators restart on the new
+/// version after a coordinated halt.
+async fn migrate_data<S: StateWriteProto>(_state: &mut S, from: u64) -> anyhow::Result<()> {
+    match from {
+        // No version has needed a data migration yet.
+        _ => Ok(()),
+    }
+}
+
+/// Brings a stopped node's data to `APP_VERSION`, one version at a time.
+///
+/// Returns the version the data was at, or `None` if there was nothing to do.
+pub async fn migrate(s: Storage) -> anyhow::Result<Option<u64>> {
+    anyhow::ensure!(
+        s.latest_version() != u64::MAX,
+        "this node has no data yet; there is nothing to migrate"
+    );
+    let mut delta = StateDelta::new(s.latest_snapshot());
+    let found = read_app_version_safeguard(&delta)
+        .await?
+        .unwrap_or(APP_VERSION);
+    if found == APP_VERSION {
+        return Ok(None);
+    }
+    anyhow::ensure!(
+        found < APP_VERSION,
+        "the node's data is at version {found}, newer than this software (version {APP_VERSION})"
+    );
+    for from in found..APP_VERSION {
+        migrate_data(&mut delta, from).await?;
+        migrate_app_version(&mut delta, from + 1).await?;
+    }
+    s.commit_in_place(delta).await?;
+    Ok(Some(found))
 }
 
 #[derive(Debug, Clone, Copy)]

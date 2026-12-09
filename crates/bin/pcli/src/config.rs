@@ -12,8 +12,10 @@ pub const CONFIG_FILE: &str = "config.toml";
 
 /// Contents of `config.toml`.
 ///
-/// The spend key is stored in the clear, so the file is created readable by
-/// its owner only. A view-only wallet has no spend key.
+/// The file is created readable by its owner only. The spend key is normally
+/// stored encrypted under the wallet password (`encrypted_spend_key`); a
+/// wallet made with `--unencrypted` stores it in the clear (`spend_key`). A
+/// view-only wallet has neither.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PcliConfig {
     /// The gRPC address of the node.
@@ -28,6 +30,9 @@ pub struct PcliConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub spend_key: Option<SpendKey>,
+    /// The spend key encrypted under the wallet password.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encrypted_spend_key: Option<String>,
 }
 
 impl PcliConfig {
@@ -47,7 +52,22 @@ impl PcliConfig {
                 path.display()
             );
         }
+        anyhow::ensure!(
+            config.spend_key.is_none() || config.encrypted_spend_key.is_none(),
+            "{}: holds both an encrypted and an unencrypted spend key",
+            path.display()
+        );
         Ok(config)
+    }
+
+    /// Replaces an existing configuration file, through a temporary file so
+    /// that a failure cannot leave it half written.
+    pub fn replace(&self, path: &Path) -> anyhow::Result<()> {
+        let temporary = path.with_extension("toml.new");
+        let _ = std::fs::remove_file(&temporary);
+        self.create(&temporary)?;
+        std::fs::rename(&temporary, path)
+            .with_context(|| format!("could not replace {}", path.display()))
     }
 
     /// Writes a new configuration file. Fails if one already exists, so that
@@ -139,6 +159,7 @@ mod tests {
             grpc_url: "http://127.0.0.1:8080".into(),
             full_viewing_key: spend_key.full_viewing_key().clone(),
             spend_key: Some(spend_key.clone()),
+            encrypted_spend_key: None,
         };
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join(CONFIG_FILE);

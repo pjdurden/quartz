@@ -17,6 +17,10 @@ pub struct InitCmd {
     /// Which account of the seed phrase to use. Each account is a separate wallet.
     #[clap(long, default_value = "0")]
     account: u32,
+    /// Store the spend key without a password. Anyone who can read the
+    /// wallet's files can then spend its funds; meant for tests and scripts.
+    #[clap(long, global = true)]
+    unencrypted: bool,
     #[clap(subcommand)]
     subcommand: Option<InitSubCmd>,
 }
@@ -37,7 +41,12 @@ enum InitSubCmd {
 }
 
 impl InitCmd {
-    pub fn exec(&self, home: &Path, node: Option<String>) -> anyhow::Result<()> {
+    pub fn exec(
+        &self,
+        home: &Path,
+        node: Option<String>,
+        password_file: Option<&Path>,
+    ) -> anyhow::Result<()> {
         let grpc_url = node.unwrap_or_else(|| DEFAULT_NODE.to_string());
         let (full_viewing_key, spend_key, new_phrase) = match &self.subcommand {
             Some(InitSubCmd::ViewOnly { full_viewing_key }) => {
@@ -78,11 +87,25 @@ impl InitCmd {
         std::fs::create_dir_all(home)
             .with_context(|| format!("could not create {}", home.display()))?;
         let path = home.join(CONFIG_FILE);
+        anyhow::ensure!(
+            !path.exists(),
+            "a wallet already exists at {}; move it away first if you really want a new one",
+            path.display()
+        );
         let view_only = spend_key.is_none();
+        let (spend_key, encrypted_spend_key) = match spend_key {
+            Some(spend_key) if !self.unencrypted => {
+                let password = crate::keystore::ask_new_password(password_file)?;
+                (None, Some(crate::keystore::encrypt(&spend_key, &password)?))
+            }
+            other => (other, None),
+        };
+        let encrypted = encrypted_spend_key.is_some();
         PcliConfig {
             grpc_url: grpc_url.clone(),
             full_viewing_key,
             spend_key,
+            encrypted_spend_key,
         }
         .create(&path)?;
 
@@ -92,6 +115,12 @@ impl InitCmd {
                 "Write it down and keep it somewhere safe. It is the only way to recover \
                  this wallet, anyone who has it can spend your funds, and it will not be \
                  shown again."
+            );
+        }
+        if !view_only && !encrypted {
+            println!(
+                "The spend key is stored without a password. Run `pcli password set` to \
+                 protect it."
             );
         }
         println!(

@@ -89,6 +89,14 @@ pub enum RootCommand {
         /// Enable expensive RPCs, currently a no-op.
         #[clap(short, long, display_order = 500)]
         enable_expensive_rpc: bool,
+        /// Stop once the block at this height is committed, and refuse to
+        /// start again while the chain is at or past it.
+        ///
+        /// Used for coordinated upgrades: every validator sets the same
+        /// height, the chain stops there, and everyone restarts with the new
+        /// version of the software.
+        #[clap(long, env = "QUARTZ_PD_HALT_HEIGHT", display_order = 600)]
+        halt_height: Option<u64>,
     },
 
     /// Generate, join, or reset a network.
@@ -99,6 +107,15 @@ pub enum RootCommand {
         network_dir: Option<PathBuf>,
         #[clap(subcommand)]
         net_cmd: NetworkCommand,
+    },
+
+    /// Prepare a stopped node's data for this version of `pd`, after an
+    /// upgrade that needs it. Does nothing if the data is already current.
+    Migrate {
+        /// The path used to store all `pd`-related data and configuration.
+        /// If unset, defaults to ~/.quartz/network_data/node0/pd.
+        #[clap(long, env = "QUARTZ_PD_HOME", display_order = 100)]
+        home: Option<PathBuf>,
     },
 
     /// Export the storage state the full node.

@@ -38,3 +38,5 @@ jobs:
         run: deployments/scripts/devnet-smoke-test.sh
       - name: A new validator joins a local network
         run: deployments/scripts/devnet-join-test.sh
+      - name: A coordinated halt and restart on a local network
+        run: deployments/scripts/devnet-upgrade-test.sh

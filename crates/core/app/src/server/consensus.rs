@@ -16,6 +16,19 @@ pub struct Consensus {
     queue: mpsc::Receiver<Message<Request, Response, tower::BoxError>>,
     storage: Storage,
     app: App,
+    /// The last block this node will process, if the operator set one.
+    halt_height: Option<u64>,
+}
+
+/// Stops the node for a planned halt. The block at the halt height is already
+/// committed, so nothing is lost; the node will refuse to start again until
+/// the halt height is raised or removed.
+fn halt(halt_height: u64) -> ! {
+    tracing::warn!(
+        halt_height,
+        "reached the halt height set by the operator; stopping"
+    );
+    std::process::exit(0)
 }
 
 pub type ConsensusService = tower_actor::Actor<Request, Response, BoxError>;
@@ -38,14 +51,21 @@ impl Consensus {
     const QUEUE_SIZE: usize = 10;
 
     pub fn new(storage: Storage) -> ConsensusService {
-        tower_actor::Actor::new(Self::QUEUE_SIZE, |queue: _| {
-            Consensus::new_inner(storage, queue).run()
+        Self::new_with_halt_height(storage, None)
+    }
+
+    /// Like [`Consensus::new`], for a node that must stop once the block at
+    /// `halt_height` is committed. Used for coordinated upgrades.
+    pub fn new_with_halt_height(storage: Storage, halt_height: Option<u64>) -> ConsensusService {
+        tower_actor::Actor::new(Self::QUEUE_SIZE, move |queue: _| {
+            Consensus::new_inner(storage, queue, halt_height).run()
         })
     }
 
     fn new_inner(
         storage: Storage,
         queue: mpsc::Receiver<Message<Request, Response, tower::BoxError>>,
+        halt_height: Option<u64>,
     ) -> Self {
         let app = App::new(storage.latest_snapshot());
 
@@ -53,6 +73,16 @@ impl Consensus {
             queue,
             storage,
             app,
+            halt_height,
+        }
+    }
+
+    /// Stops the node if `height` is past the halt height.
+    fn refuse_past_halt_height(&self, height: u64) {
+        if let Some(halt_height) = self.halt_height {
+            if height > halt_height {
+                halt(halt_height);
+            }
         }
     }
 
@@ -164,6 +194,7 @@ impl Consensus {
         &mut self,
         proposal: request::PrepareProposal,
     ) -> Result<response::PrepareProposal> {
+        self.refuse_past_halt_height(proposal.height.value());
         tracing::info!(height = ?proposal.height, proposer = ?proposal.proposer_address, "preparing proposal");
         // We prepare a proposal against an isolated fork of the application state.
         let mut tmp_app = App::new(self.storage.latest_snapshot());
@@ -176,6 +207,7 @@ impl Consensus {
         &mut self,
         proposal: request::ProcessProposal,
     ) -> Result<response::ProcessProposal> {
+        self.refuse_past_halt_height(proposal.height.value());
         tracing::info!(height = ?proposal.height, proposer = ?proposal.proposer_address, proposal_hash = %proposal.hash, "processing proposal");
         // We process the proposal in an isolated state fork. Eventually, we should cache this work and
         // re-use it when processing a `FinalizeBlock` message (starting in `0.38.x`).
@@ -189,6 +221,7 @@ impl Consensus {
     ) -> Result<response::BeginBlock> {
         // We don't need to print the block height, because it will already be
         // included in the span modeling the abci request handling.
+        self.refuse_past_halt_height(begin_block.header.height.value());
         tracing::info!(time = ?begin_block.header.time, "beginning block");
 
         let events = self.app.begin_block(&begin_block).await;
@@ -255,6 +288,17 @@ impl Consensus {
     async fn commit(&mut self) -> Result<response::Commit> {
         let app_hash = self.app.commit(self.storage.clone()).await;
         tracing::info!(?app_hash, "committed block");
+
+        if let Some(halt_height) = self.halt_height {
+            if self.storage.latest_version() >= halt_height {
+                // Answer the consensus engine first, so that it records the
+                // block as committed, then stop.
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    halt(halt_height);
+                });
+            }
+        }
 
         Ok(response::Commit {
             data: app_hash.0.to_vec().into(),

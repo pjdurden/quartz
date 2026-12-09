@@ -70,6 +70,7 @@ async fn main() -> anyhow::Result<()> {
             metrics_bind,
             cometbft_addr,
             enable_expensive_rpc,
+            halt_height,
         } => {
             // Use the given `grpc_bind` address if one was specified. If not, we will choose a
             // default depending on whether or not `grpc_auto_https` was set. See the
@@ -125,6 +126,21 @@ async fn main() -> anyhow::Result<()> {
                 "starting pd"
             );
 
+            // A planned halt: do not go past the height the operator set.
+            if let Some(halt_height) = halt_height {
+                let current = storage.latest_version();
+                if current != u64::MAX && current >= halt_height {
+                    tracing::warn!(
+                        current,
+                        halt_height,
+                        "the chain is at or past the halt height; not starting. \
+                         Remove or raise --halt-height to continue."
+                    );
+                    exit(0)
+                }
+                tracing::info!(halt_height, "will stop after the block at the halt height");
+            }
+
             if quartz_app::app::App::is_ready(storage.latest_snapshot()).await {
                 tracing::info!("application ready to start");
             } else {
@@ -132,8 +148,10 @@ async fn main() -> anyhow::Result<()> {
                 exit(0)
             }
 
-            let abci_server =
-                tokio::task::spawn(quartz_app::server::new(storage.clone()).listen_tcp(abci_bind));
+            let abci_server = tokio::task::spawn(
+                quartz_app::server::new_with_halt_height(storage.clone(), halt_height)
+                    .listen_tcp(abci_bind),
+            );
 
             let tm_proxy = quartz_tendermint_proxy::TendermintProxy::new(cometbft_addr);
 
@@ -409,6 +427,26 @@ async fn main() -> anyhow::Result<()> {
                 "Writing config files for network"
             );
             t.write_configs()?;
+        }
+        RootCommand::Migrate { home } => {
+            let pd_home = match home {
+                Some(h) => h,
+                None => get_network_dir(None).join("node0").join("pd"),
+            };
+            let storage = Storage::load(pd_home.join("rocksdb"), SUBSTORE_PREFIXES.to_vec())
+                .await
+                .context(
+                    "Unable to open the node's storage - is there another `pd` process running?",
+                )?;
+            match quartz_app::app_version::migrate(storage.clone()).await? {
+                None => {
+                    println!("Nothing to do: the node's data is already at version {APP_VERSION}.")
+                }
+                Some(from) => println!(
+                    "Migrated the node's data from version {from} to version {APP_VERSION}."
+                ),
+            }
+            storage.release().await;
         }
         RootCommand::Export {
             home,

@@ -45,6 +45,8 @@ the spec.
 
     ./x test --release --workspace
     deployments/scripts/devnet-smoke-test.sh
+    deployments/scripts/devnet-join-test.sh
+    deployments/scripts/devnet-upgrade-test.sh
 
 ## License
 

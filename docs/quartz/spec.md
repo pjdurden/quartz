@@ -374,8 +374,8 @@ Open, to resolve before a public testnet:
 3. Independent review of the transfer circuit and of the consensus patches; neither
    has had one.
 4. Load testing with a realistic validator count (signature and vote sizes, section 10).
-5. The wallet keeps its spend key unencrypted on disk.
 
 Deferred beyond v1: diversified addresses, hardware-wallet spending, private
 multi-asset, selective disclosure of single transactions, swaps, bridges, proof
-aggregation, an upgrade mechanism (removed with governance in the strip-down).
+aggregation, on-chain governance. Upgrades are coordinated halts: validators stop at an
+agreed height (`pd start --halt-height`) and restart on the new version.

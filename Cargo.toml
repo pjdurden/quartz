@@ -64,7 +64,7 @@ allow-branch = ["*"]
 [workspace.package]
 authors    = ["Quartz developers", "Penumbra Labs <team@penumbralabs.xyz>"]
 edition    = "2021"
-version    = "2.1.1"
+version    = "0.1.0"
 repository = "https://github.com/pjdurden/quartz"
 homepage   = "https://github.com/pjdurden/quartz"
 license    = "MIT OR Apache-2.0"
@@ -96,7 +96,7 @@ chacha20poly1305                 = { version = "0.9.0" }
 chrono                           = { default-features = false, version = "0.4" }
 clap                             = { version = "3.2" }
 cnidarium                        = { version = "0.83", default-features = false}
-cnidarium-component              = { default-features = false, version = "2.1.1", path = "crates/cnidarium-component" }
+cnidarium-component              = { default-features = false, version = "0.1.0", path = "crates/cnidarium-component" }
 criterion                        = { version = "0.4" }
 decaf377                         = { default-features = false, version = "0.10.1" }
 decaf377-rdsa                    = { version = "0.11.0" }
@@ -126,26 +126,26 @@ once_cell                        = { version = "1.8" }
 parking_lot                      = { version = "0.12.1" }
 pbjson                           = { version = "0.7.0" }
 pbjson-types                     = { version = "0.7.0" }
-quartz-app                     = { default-features = false, version = "2.1.1", path = "crates/core/app" }
-quartz-asset                   = { default-features = false, version = "2.1.1", path = "crates/core/asset" }
-quartz-compact-block           = { default-features = false, version = "2.1.1", path = "crates/core/component/compact-block" }
-quartz-distributions           = { default-features = false, version = "2.1.1", path = "crates/core/component/distributions" }
-quartz-fee                     = { default-features = false, version = "2.1.1", path = "crates/core/component/fee" }
-quartz-keys                    = { default-features = false, version = "2.1.1", path = "crates/core/keys" }
-quartz-mock-consensus          = { version = "2.1.1", path = "crates/test/mock-consensus" }
-quartz-mock-tendermint-proxy   = { version = "2.1.1", path = "crates/test/mock-tendermint-proxy" }
-quartz-num                     = { default-features = false, version = "2.1.1", path = "crates/core/num" }
-quartz-proto                   = { default-features = false, version = "2.1.1", path = "crates/proto" }
-quartz-sct                     = { default-features = false, version = "2.1.1", path = "crates/core/component/sct" }
-quartz-shielded-pool           = { default-features = false, version = "2.1.1", path = "crates/core/component/shielded-pool" }
-quartz-stake                   = { default-features = false, version = "2.1.1", path = "crates/core/component/stake" }
-quartz-crypto                        = { version = "2.1.1", path = "crates/crypto/quartz-crypto" }
-quartz-tct                     = { default-features = false, version = "2.1.1", path = "crates/crypto/tct" }
-quartz-test-subscriber         = { version = "2.1.1", path = "crates/test/tracing-subscriber" }
-quartz-tower-trace             = { version = "2.1.1", path = "crates/util/tower-trace" }
-quartz-transaction             = { default-features = false, version = "2.1.1", path = "crates/core/transaction" }
-quartz-txhash                  = { default-features = false, version = "2.1.1", path = "crates/core/txhash" }
-quartz-wallet                  = { version = "2.1.1", path = "crates/wallet" }
+quartz-app                     = { default-features = false, version = "0.1.0", path = "crates/core/app" }
+quartz-asset                   = { default-features = false, version = "0.1.0", path = "crates/core/asset" }
+quartz-compact-block           = { default-features = false, version = "0.1.0", path = "crates/core/component/compact-block" }
+quartz-distributions           = { default-features = false, version = "0.1.0", path = "crates/core/component/distributions" }
+quartz-fee                     = { default-features = false, version = "0.1.0", path = "crates/core/component/fee" }
+quartz-keys                    = { default-features = false, version = "0.1.0", path = "crates/core/keys" }
+quartz-mock-consensus          = { version = "0.1.0", path = "crates/test/mock-consensus" }
+quartz-mock-tendermint-proxy   = { version = "0.1.0", path = "crates/test/mock-tendermint-proxy" }
+quartz-num                     = { default-features = false, version = "0.1.0", path = "crates/core/num" }
+quartz-proto                   = { default-features = false, version = "0.1.0", path = "crates/proto" }
+quartz-sct                     = { default-features = false, version = "0.1.0", path = "crates/core/component/sct" }
+quartz-shielded-pool           = { default-features = false, version = "0.1.0", path = "crates/core/component/shielded-pool" }
+quartz-stake                   = { default-features = false, version = "0.1.0", path = "crates/core/component/stake" }
+quartz-crypto                        = { version = "0.1.0", path = "crates/crypto/quartz-crypto" }
+quartz-tct                     = { default-features = false, version = "0.1.0", path = "crates/crypto/tct" }
+quartz-test-subscriber         = { version = "0.1.0", path = "crates/test/tracing-subscriber" }
+quartz-tower-trace             = { version = "0.1.0", path = "crates/util/tower-trace" }
+quartz-transaction             = { default-features = false, version = "0.1.0", path = "crates/core/transaction" }
+quartz-txhash                  = { default-features = false, version = "0.1.0", path = "crates/core/txhash" }
+quartz-wallet                  = { version = "0.1.0", path = "crates/wallet" }
 pin-project                      = { version = "1.0.12" }
 pin-project-lite                 = { version = "0.2.9" }
 poseidon377                      = { version = "1.2.0" }

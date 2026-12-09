@@ -4,7 +4,7 @@
 # Starts a local network (two validators by default), creates two wallets and
 # checks that:
 #   1. wallet A, funded at genesis, can pay wallet B with a memo;
-#   2. B sees the money and can spend it;
+#   2. B sees the money and can spend it, with its password and not without;
 #   3. A can delegate to a validator and receives delegation tokens.
 #
 # Usage: deployments/scripts/devnet-smoke-test.sh [validators] [dir]
@@ -22,9 +22,13 @@ node="http://127.0.0.1:48080"
 
 mkdir -p "$dir"
 a=("$pcli" --home "$dir/wallet-a")
-b=("$pcli" --home "$dir/wallet-b")
-"${a[@]}" --node "$node" init > /dev/null
+# Wallet B keeps its spend key encrypted under a password.
+echo "smoke test password" > "$dir/password"
+b=("$pcli" --home "$dir/wallet-b" --password-file "$dir/password")
+"${a[@]}" --node "$node" init --unencrypted > /dev/null
 "${b[@]}" --node "$node" init > /dev/null
+grep -q '^encrypted_spend_key' "$dir/wallet-b/config.toml" || { echo "FAIL: wallet B's key is not encrypted"; exit 1; }
+if grep -q '^spend_key' "$dir/wallet-b/config.toml"; then echo "FAIL: wallet B's key is stored in the clear"; exit 1; fi
 addr_a="$("${a[@]}" view address | tail -1)"
 addr_b="$("${b[@]}" view address | tail -1)"
 
@@ -57,6 +61,13 @@ echo "== B pays A 40"
 "${b[@]}" tx send 40 --to "$addr_a" | tail -2
 "${b[@]}" view balance | tee "$dir/b2.txt"
 grep -q "59\." "$dir/b2.txt" || fail "wallet B's balance after paying 40 plus a fee is unexpected"
+
+echo "== B cannot spend with a wrong password"
+echo "not the password" > "$dir/wrong-password"
+if "$pcli" --home "$dir/wallet-b" --password-file "$dir/wrong-password" tx send 1 --to "$addr_a" > "$dir/wrong.txt" 2>&1; then
+    fail "wallet B spent with a wrong password"
+fi
+grep -q "wrong password" "$dir/wrong.txt" || fail "unexpected error for a wrong password"
 
 echo "== A delegates 1000 to a validator"
 validator="$("${a[@]}" query validator list | grep -o 'quartzvalid1[a-z0-9]*' | head -1)"

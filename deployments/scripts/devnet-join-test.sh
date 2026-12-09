@@ -28,7 +28,7 @@ validator_count() { curl -sf "$rpc0/validators" | sed -n 's/.*"total": *"\([0-9]
 mkdir -p "$dir"
 a=("$pcli" --home "$dir/wallet-a" --node http://127.0.0.1:48080)
 v=("$pcli" --home "$dir/wallet-v" --node http://127.0.0.1:48089)
-"${a[@]}" init > /dev/null
+"${a[@]}" init --unencrypted > /dev/null
 addr_a="$("${a[@]}" view address | tail -1)"
 
 pids=()
@@ -81,7 +81,7 @@ done
 echo "joined and synced at height $hj"
 
 echo "== its operator uploads a validator definition"
-"${v[@]}" init import-spend-key "$jhome/cometbft/config/validator_spend_key.txt" > /dev/null
+"${v[@]}" init import-spend-key --unencrypted "$jhome/cometbft/config/validator_spend_key.txt" > /dev/null
 addr_v="$("${v[@]}" view address | tail -1)"
 "${a[@]}" tx send 10 --to "$addr_v" | tail -1
 "${v[@]}" validator definition template \

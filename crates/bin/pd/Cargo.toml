@@ -58,7 +58,7 @@ once_cell                        = { workspace = true }
 pbjson-types                     = { workspace = true }
 quartz-app                     = { workspace = true, default-features = true }
 quartz-asset                   = { workspace = true, default-features = true }
-quartz-auto-https              = { version = "2.1.1", path = "../../util/auto-https" }
+quartz-auto-https              = { version = "0.1.0", path = "../../util/auto-https" }
 quartz-compact-block           = { workspace = true, default-features = true }
 quartz-fee                     = { workspace = true, default-features = true }
 quartz-keys                    = { workspace = true, default-features = true }
@@ -69,7 +69,7 @@ quartz-sct                     = { workspace = true, default-features = true }
 quartz-shielded-pool           = { workspace = true, features = ["parallel"], default-features = true }
 quartz-stake                   = { workspace = true, features = ["parallel"], default-features = true }
 quartz-tct                     = { workspace = true, default-features = true }
-quartz-tendermint-proxy        = { version = "2.1.1", path = "../../util/tendermint-proxy" }
+quartz-tendermint-proxy        = { version = "0.1.0", path = "../../util/tendermint-proxy" }
 quartz-tower-trace             = { workspace = true }
 quartz-transaction             = { workspace = true, default-features = true }
 pin-project                      = { workspace = true }

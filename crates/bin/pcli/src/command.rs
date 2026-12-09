@@ -1,12 +1,14 @@
 //! The commands of `pcli`.
 
 mod init;
+mod password;
 mod query;
 mod tx;
 mod validator;
 mod view;
 
 pub use init::InitCmd;
+pub use password::PasswordCmd;
 pub use query::QueryCmd;
 pub use tx::TxCmd;
 pub use validator::ValidatorCmd;
@@ -28,4 +30,7 @@ pub enum Command {
     /// Ask the node about the chain.
     #[clap(subcommand, visible_alias = "q")]
     Query(QueryCmd),
+    /// Set, change or remove the password protecting the spend key.
+    #[clap(subcommand)]
+    Password(PasswordCmd),
 }
