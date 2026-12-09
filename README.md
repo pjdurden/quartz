@@ -25,8 +25,8 @@ were removed.
 
 ## Testnet
 
-A test network, `quartz-testnet-1`, is running with two validators on two
-machines. Its tokens have no value and it can be reset at any time.
+A private test network, `quartz-testnet-1`, is running with two validators
+on two machines. Its tokens have no value and it can be reset at any time.
 
 | | |
 |---|---|
@@ -34,15 +34,11 @@ machines. Its tokens have no value and it can be reset at any time.
 | Block time | about 5 seconds |
 | Epoch | 200 blocks |
 | Unbonding delay | 600 blocks |
-| Public endpoint | not published yet |
+| Public endpoint | none yet; a public testnet is the first of the next steps below |
 
-To look at a network you run yourself, start the small block explorer and
-open http://127.0.0.1:8090:
-
-    python3 deployments/explorer/explorer.py --rpc http://127.0.0.1:26657
-
-It shows blocks, validators and transaction sizes. Payments are private, so
-it cannot show who paid whom or how much.
+To run a network of your own, see
+[docs/quartz/running-a-node.md](docs/quartz/running-a-node.md). A small block
+explorer for it is in `deployments/explorer`.
 
 ## Status
 

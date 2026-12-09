@@ -28,6 +28,13 @@ Needs Rust 1.95, a C compiler with libclang, Go 1.27 or newer, and git.
     deployments/scripts/devnet-upgrade-test.sh    # coordinated halt and restart
     deployments/scripts/run-local-testnet.sh 4    # just run four validators; Ctrl-C to stop
 
+A small block explorer shows a node's blocks, validators and transaction
+sizes (payments are private, so not who paid whom or how much):
+
+    python3 deployments/explorer/explorer.py --rpc http://127.0.0.1:26657
+
+Then open http://127.0.0.1:8090 on the same machine.
+
 ## Start a new network
 
 On the machine that prepares the launch:
