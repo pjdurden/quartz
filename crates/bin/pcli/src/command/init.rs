@@ -74,6 +74,14 @@ impl InitCmd {
                     let phrase: SeedPhrase = read_stdin()?
                         .parse()
                         .context("the input is not a valid seed phrase")?;
+                    if phrase.length() < 24 {
+                        eprintln!(
+                            "warning: this is a {}-word phrase. It protects the wallet with 128 \
+                             bits, about 64 against a quantum computer. Prefer a 24-word phrase \
+                             for money you keep for years.",
+                            phrase.length()
+                        );
+                    }
                     (phrase, false)
                 } else {
                     (SeedPhrase::generate(OsRng), true)

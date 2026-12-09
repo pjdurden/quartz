@@ -156,6 +156,12 @@ fn write_secret_file(path: &std::path::Path, contents: &[u8]) -> anyhow::Result<
     let mut file = options
         .open(path)
         .with_context(|| format!("cannot create {}", path.display()))?;
+    // The mode above applies only to a new file; tighten one that existed.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
     file.write_all(contents)?;
     Ok(())
 }

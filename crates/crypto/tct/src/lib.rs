@@ -204,8 +204,13 @@ impl Proof {
     }
 
     /// The path as the fixed-size array the transfer proof takes.
+    ///
+    /// A path of the wrong length (possible only in a damaged wallet file)
+    /// is padded with zero digests: it then leads to no known root and the
+    /// proof is refused, instead of the caller panicking.
     pub fn path(&self) -> inner::Path {
-        core::array::from_fn(|i| self.path[i])
+        let zero = Digest([Default::default(); 8]);
+        core::array::from_fn(|i| self.path.get(i).copied().unwrap_or(zero))
     }
 
     /// The root this path leads to.

@@ -20,6 +20,13 @@ impl TryFrom<pb::SctParameters> for SctParameters {
     type Error = anyhow::Error;
 
     fn try_from(msg: pb::SctParameters) -> anyhow::Result<Self> {
+        // An epoch of zero blocks never ends cleanly, and the commitment tree
+        // holds at most 65536 blocks per epoch.
+        anyhow::ensure!(
+            (1..=65536).contains(&msg.epoch_duration),
+            "epoch duration must be between 1 and 65536 blocks, got {}",
+            msg.epoch_duration
+        );
         Ok(SctParameters {
             epoch_duration: msg.epoch_duration,
         })

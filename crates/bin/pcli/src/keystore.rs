@@ -101,6 +101,12 @@ pub fn ask_new_password(password_file: Option<&Path>) -> anyhow::Result<String> 
         }
     };
     anyhow::ensure!(!password.is_empty(), "the password is empty");
+    if password.chars().count() < 10 {
+        eprintln!(
+            "warning: this password is short. Anyone who copies the wallet file can try \
+             passwords offline; a short one will not hold for long."
+        );
+    }
     Ok(password)
 }
 

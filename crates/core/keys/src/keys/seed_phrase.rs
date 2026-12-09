@@ -68,8 +68,15 @@ impl SeedPhraseType {
 }
 
 /// A mnemonic seed phrase. Used to generate [`SpendKey`](super::SpendKey)s.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SeedPhrase(pub Vec<String>);
+
+impl std::fmt::Debug for SeedPhrase {
+    // The words are the wallet's master secret: keep them out of logs.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SeedPhrase({} words, hidden)", self.0.len())
+    }
+}
 
 impl SeedPhrase {
     /// Randomly generates a 24 word BIP39 [`SeedPhrase`].
