@@ -42,7 +42,7 @@ pub const MAX_PROOF_SIZE: usize = 200 * 1024;
 /// Absorbed into the transcript before anything else. Any change to the
 /// statement or the parameters must change this string.
 const TRANSCRIPT_DOMAIN: &[u8] =
-    b"quartz.transfer.v1/koalabear-quintic/poseidon2-24/rows=128/blowup=16/queries=54/pow=16";
+    b"quartz.transfer.v2/koalabear-quintic/poseidon2-24/keccak256/rows=128/degree-bits=8/tree=48/blowup=16/arity=8/queries=54/pow=16";
 
 type Val = F;
 type Challenge = QuinticTrinomialExtensionField<Val>;
@@ -380,7 +380,8 @@ pub fn security_bits() -> (usize, usize) {
     };
     let air = TransferAir::new();
     let fri = fri_params(fixed_rng);
-    let log_rows = ROWS.trailing_zeros() as usize;
+    // The length a proof actually commits to, zero-knowledge rows included.
+    let log_rows = DEGREE_BITS;
     let params = StarkSecurityParams::from_air::<Val, Challenge, _>(
         fri.security_regime(),
         &air,

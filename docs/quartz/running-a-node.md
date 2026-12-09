@@ -63,8 +63,8 @@ that validator's secrets:
 | `cometbft/config/node_key.json` | peer-to-peer identity |
 | `cometbft/config/validator_spend_key.txt` | the validator's wallet: its identity key and its own stake |
 
-Each validator operator imports the wallet and should then keep the file
-offline:
+`validator_spend_key.txt` is an unencrypted spend key. Each validator operator
+imports it into a wallet and then deletes it from the node machine:
 
     pcli init import-spend-key validator_spend_key.txt   # asks for a new wallet password
 
@@ -131,6 +131,11 @@ terminal, give `--password-file <file>` (or set `PCLI_PASSWORD_FILE`). A
 forgotten password cannot be recovered: restore the wallet from its seed
 phrase instead. `pcli init --unencrypted` stores the key without a password,
 for tests and scripts only.
+
+The viewing key is stored unencrypted in `config.toml`. Someone who copies the
+wallet directory can see your balance and history, though not spend. Restoring
+accepts 12- or 24-word phrases; `pcli init` generates 24, which is what you
+should use.
 
 A transaction spends at most eight notes of an asset; `tx sweep` merges notes
 when a payment needs more.

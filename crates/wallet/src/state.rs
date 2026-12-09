@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 /// file is then refused with a message telling the user to resync.
 const STATE_VERSION: u32 = 1;
 
-/// A memo that came with a received note, once it has been fetched and decrypted.
+/// A memo that came with a received note, once it has been decrypted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoRecord {
     /// The address the sender asked replies to go to.
@@ -49,7 +49,7 @@ pub struct NoteRecord {
     /// The key of the memo of the transaction that created the note.
     #[serde(with = "hex_bytes")]
     pub memo_key: [u8; 32],
-    /// The decrypted memo, if the transaction had one and it has been fetched.
+    /// The decrypted memo, if the transaction had one.
     pub memo: Option<MemoRecord>,
     /// Whether the memo has been looked for. Always true for notes scanned
     /// by this version, which reads memos from the compact block.

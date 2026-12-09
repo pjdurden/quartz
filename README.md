@@ -12,7 +12,8 @@ its public-key cryptography replaced by post-quantum constructions:
 | Peer-to-peer handshake | X25519 | X25519 with ML-KEM-768 |
 
 Version 1 does one thing: private payments in a single native token, with
-open staking. Amounts, senders and recipients are hidden from validators;
+open staking. Amounts, senders and recipients of payments are hidden from
+validators (fees, staking amounts and the asset type are public);
 double spends are prevented with nullifiers. Swaps, governance and bridges
 were removed.
 

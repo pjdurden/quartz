@@ -13,8 +13,7 @@ use super::{
 };
 use crate::Address;
 
-/// The length of the byte encoding of a spend key: a 32-byte seed followed by
-/// the little-endian account index.
+/// The length of the byte encoding of a spend key: the 32-byte account seed.
 pub const SPENDKEY_LEN_BYTES: usize = 32;
 
 /// A key representing a single spending authority: the root secret of one

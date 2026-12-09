@@ -23,7 +23,16 @@ including one who records traffic and chain data today and attacks it later. Tar
 | Symmetric encryption | 256-bit keys |
 
 Nothing in the protocol relies on discrete logarithms, pairings or factoring for
-security. X25519 appears only inside a hybrid whose security holds if either half does.
+security. X25519 appears only inside hybrids. Confidentiality of notes and of peer
+connections holds if either ML-KEM-768 or X25519 holds. Recipient anonymity (section 7)
+rests on ML-KEM-768 alone.
+
+Against a quantum attacker, generic collision search on a digest costs about 2^83 and
+preimage search about 2^124. Consensus addresses and node ids are 160 bits (inherited
+from CometBFT): collisions cost 2^80 classically, so they are below the targets above;
+a collision lets a validator pick two of its own keys with one address, which the
+application refuses, and does not let it take over another validator's address (that
+needs a second preimage, 2^160).
 
 ## 2. Primitives
 
@@ -36,12 +45,17 @@ On the wire a digest is 32 bytes: each element as 4 bytes little-endian, canonic
 `to_field(bytes32)`: read 8 little-endian `u32` words, clear the top bit of each, reduce
 mod `p`. Used only on outputs of a cryptographic hash.
 
+`shake(label, part_1, …, part_n)` is SHAKE256 over
+`le32(len(label)) ‖ label ‖ le64(len(part_1)) ‖ part_1 ‖ … ‖ le64(len(part_n)) ‖ part_n`,
+with 32 bytes of output unless stated. Every byte-level hash below is written this way;
+nothing is concatenated without a length.
+
 ### 2.2 In-circuit hash
 
 `P` is the Poseidon2 permutation over `F` with width 24, S-box `x^3`, 8 full and 23
 partial rounds, with the round constants and matrices of Plonky3 at the pinned revision
-(`KOALABEAR_POSEIDON2_RC_24_*`). The constants are part of consensus and will be
-vendored with test vectors.
+(`KOALABEAR_POSEIDON2_RC_24_*`). The constants are part of consensus. A known-answer
+test pins `H(COMMIT; [1], [2])`.
 
 Every in-circuit hash is one call to `P`, with a domain tag in the capacity:
 
@@ -64,43 +78,72 @@ one fixed input layout. `aux` is 0 unless stated.
 `v0..v3` and `p0..p2` are 16-bit little-endian limbs of the value and position.
 
 The proof spike used width 16 with no tags and measured 153 kB. The circuit as built,
-with width 24 and 48 tree levels, produces proofs of about 177 kB (section 6.2).
+with width 24 and 48 tree levels, produces proofs of about 179 kB (section 6.2).
 
 ### 2.3 Other primitives
 
 | Purpose | Primitive |
 |---|---|
-| Key derivation, byte hashing | SHAKE256 with a label prefix |
-| Transaction and effect hashing | BLAKE2b-512, personalised, as in Penumbra |
+| Key derivation, byte hashing | SHAKE256 over a length-prefixed label and parts (`shake`, section 2.1) |
+| Transaction and effect hashing | BLAKE2b-512, section 8 |
 | Note key encapsulation | X-Wing (ML-KEM-768 + X25519) |
 | Payload and memo encryption | ChaCha20-Poly1305 |
 | Validator consensus and identity signatures | ML-DSA-65 (FIPS 204) |
 | Proof system | STARK, section 6 |
+
+Labels in use: `quartz.account`, `quartz.ask`, `quartz.nk`, `quartz.ovk`, `quartz.kem`,
+`quartz.walletid`, `quartz.asset`, `quartz.payload`, `quartz.ovkwrap`, `quartz.memo`,
+`quartz.mint`, `quartz.address.checksum`, `quartz.validator.identity` (signing seed),
+`quartz.validator.identity_key` (hash of the verification key), and the two signature
+labels of section 9.
 
 Removed from Penumbra: decaf377, decaf377-rdsa, decaf377-ka, Groth16 over BLS12-377,
 Poseidon377, Pedersen value commitments, the binding signature, fuzzy message detection.
 
 ## 3. Keys and addresses
 
-All keys of an account derive from a 32-byte `seed` and an account index (BIP-39
-mnemonic handling is unchanged from Penumbra).
+All keys of an account derive from a 32-byte account seed.
 
-    ask  = to_field(SHAKE256("quartz.ask" || seed || index))     spend secret
-    nk   = to_field(SHAKE256("quartz.nk"  || seed || index))     nullifier key
-    ovk  =          SHAKE256("quartz.ovk" || seed || index)[..32] outgoing viewing key
-    (dk, ek) = XWing.KeyGen(SHAKE256("quartz.kem" || seed || index)[..32])
+    root_seed    = first 32 bytes of the BIP-39 seed
+                   (PBKDF2-HMAC-SHA512, 2048 rounds, salt "mnemonic", no passphrase)
+    account_seed = shake("quartz.account", root_seed, le32(index))
+    ask  = to_field(shake("quartz.ask", account_seed))     spend secret
+    nk   = to_field(shake("quartz.nk",  account_seed))     nullifier key
+    ovk  =          shake("quartz.ovk", account_seed)      outgoing viewing key
+    (dk, ek) = XWing.KeyGen(shake("quartz.kem", account_seed))
     ak    = H(AK; ask, 0)
     owner = H(OWNER; ak, nk)
 
+The spend key of an account is its `account_seed`. It does not contain `root_seed`, so
+a leaked or exported spend key exposes one account only. The account's validator
+identity key (section 9) is ML-DSA-65 with seed
+`shake("quartz.validator.identity", account_seed)`.
+
 | Key | Contents | Can do |
 |---|---|---|
-| Spend key | `seed` | everything |
-| Full viewing key | `ak, nk, ovk, dk` | see incoming and outgoing notes, see which notes are spent |
+| Spend key | `account_seed` (32 bytes, prefix `quartzspendkey`) | everything, for this account |
+| Full viewing key | `ak, nk, ovk, dk` (128 bytes, prefix `quartzfullviewingkey`) | see incoming and outgoing notes, see which notes are spent |
 | Incoming viewing key | `owner, dk` | see incoming notes only |
 | Address | `owner, ek` | receive |
 
-An address is 1248 bytes (32 for `owner`, 1216 for `ek`), encoded in Bech32m with prefix
-`quartz`. This is about 2000 characters: addresses are copied or scanned, never typed.
+An address is 1248 bytes (32 for `owner`, 1216 for `ek`). Its text form is Bech32m with
+prefix `quartz` over `address ‖ shake("quartz.address.checksum", address)[..4]`, about
+2000 characters: addresses are copied or scanned, never typed. Bech32m's own checksum
+only guarantees to catch small errors in strings up to 1023 characters; the inner
+checksum covers longer ones. It detects accidents (a damaged address passes with
+probability 2^-32); it is not a defence against a substituted address. Decoders reject
+a wrong length, a wrong checksum, a non-canonical `owner` and an `ek` that X-Wing
+rejects. Viewing keys and spend keys are plain Bech32m.
+
+Seed phrases are BIP-39. The wallet generates 24 words (256 bits). It accepts 12-word
+phrases on import with a warning: 128 bits is below the symmetric target and nominally
+64 bits against a quantum search.
+
+The reference wallet stores the spend key encrypted: ChaCha20-Poly1305 with a random
+12-byte nonce, under a key from Argon2id (64 MiB, 3 passes, 1 lane, 16-byte random
+salt) of the password, stored as `v1:` + hex(`salt ‖ nonce ‖ ciphertext`). The full
+viewing key is stored in the clear: anyone who reads the wallet's files sees every
+incoming and outgoing note but cannot spend.
 
 Spend authority in v1 is knowledge of `ask`, proven inside the transfer proof. The
 device that builds the proof therefore holds the spend secret.
@@ -114,7 +157,8 @@ device that builds the proof therefore holds the spend secret.
 
 A note is `(owner, asset, value, rseed)`:
 
-- `asset`: digest, `to_field(SHAKE256("quartz.asset" || denom))`;
+- `asset`: digest, `to_field(shake("quartz.asset", denom))`, `denom` being the UTF-8 base
+  denomination;
 - `value`: unsigned 64-bit integer. Amounts elsewhere in the code stay 128-bit; anything
   entering or leaving the shielded pool must fit in 64 bits;
 - `rseed`: digest, uniformly random, chosen by the sender.
@@ -123,6 +167,12 @@ Commitment: `cm = H(COMMIT; H(NOTE_A; owner, asset), H(NOTE_B; rseed, value))`.
 
 Nullifier of a note at tree position `pos`:
 `nf = H(NULLIFIER; nk, H(POSITION; cm, pos))`.
+
+Notes created by the chain itself (genesis allocations) take all their randomness,
+`rseed` and the encapsulation randomness, from ChaCha20 seeded with
+`shake("quartz.mint", le64(position))`, with `ovk` and `memo_key` zero. Their owner,
+value and `rseed` are public; only their spending is private. This derivation is
+consensus-critical.
 
 The position makes nullifiers unique even if two notes have identical contents. Only the
 holder of `nk` can link a nullifier to a note.
@@ -163,7 +213,7 @@ Public inputs:
 | `asset` | digest | the asset of all four notes |
 | `pub_in` | 4 limbs | value entering the pool |
 | `pub_out` | 4 limbs | value leaving the pool |
-| `binding` | digest | `to_field` of the transaction's effect hash (section 8) |
+| `binding` | digest | `to_field` of the first 32 bytes of the transaction's effect hash (section 8) |
 
 Witness: for each input `ask, nk, value, rseed, pos`, the Merkle path and a `dummy`
 flag; for each output `owner, value, rseed`.
@@ -186,7 +236,8 @@ The verifier additionally checks that every digest is canonical and every limb o
 `pub_in` and `pub_out` is below `2^16`.
 
 Unused inputs are dummies with fresh random `ask` and `nk` (so their nullifiers are
-random and unique). Unused outputs are zero-value notes to a freshly generated address.
+random and unique). Unused outputs are zero-value notes with a uniformly random `owner`
+digest (nobody can spend them) and the ciphertext of section 7.
 Both are indistinguishable from real ones on chain.
 
 ### 6.2 Proof system
@@ -194,23 +245,34 @@ Both are indistinguishable from real ones on chain.
 - Univariate STARK with FRI (Plonky3 `uni-stark`, pinned revision), over `F`, with
   challenges in the degree-5 extension (155 bits).
 - Zero knowledge from Plonky3's hiding FRI: randomised trace polynomials and salted
-  Merkle leaves. Prover randomness comes from the operating system.
+  Merkle leaves (4 field elements of salt, about 124 bits). Prover randomness comes
+  from the operating system.
 - Merkle trees and Fiat-Shamir use Keccak-256.
 - Trace: 128 rows, one Poseidon2 call per row (116 used), constraint degree 3.
 - Parameters: blowup 16, 54 queries, 16 bits of query grinding, folding arity 8. The
   trace has 327 columns.
-- Measured: proofs of 176 to 178 kB (the size varies slightly from proof to proof),
-  about 40 ms to prove and 16 ms to verify on a laptop, 119 bits of proven and 128 bits
-  of conjectured soundness. Verifiers refuse proofs
-  larger than 200 kB before parsing them.
+- Measured: proofs of about 179 kB (the size varies slightly from proof to proof),
+  about 40 ms to prove and 16 ms to verify on a laptop.
+- Soundness, as estimated by the proof library for these parameters: 118 bits proven
+  (list-decoding regime, for the 256-row trace a proof actually commits to) and 128
+  bits conjectured. Both include the 16 bits of query grinding. The conjectured figure
+  is capped at 128 by the collision resistance of Keccak-256. These are classical
+  figures. Against a quantum attacker, collisions in the 256-bit Merkle hash cost about
+  2^85, and no quantum soundness estimate has been made.
+- Verifiers refuse proofs larger than 204,800 bytes (200 KiB) before parsing them.
 - The trace height is part of the statement. A proof names its height, and verifiers
   accept only the scheduled one (128 rows, 256 with the zero-knowledge rows). The
   constraints also restart the balance at the end of every repetition of the schedule,
   so a taller trace would gain nothing even without that check.
-- The verifier uses no randomness.
+- The verifier draws nothing from the operating system. The proof library's verifier
+  types hold random generators that verification never reads; they are seeded with a
+  constant, so verification is deterministic. A panic inside verification is a
+  rejection.
 
 A fixed string naming the statement version and the parameters is absorbed into the
-transcript first, followed by the trace shape and the public values. The constraints
+transcript first, followed by the trace shape, the trace commitment and the public
+values. The string is
+`quartz.transfer.v2/koalabear-quintic/poseidon2-24/keccak256/rows=128/degree-bits=8/tree=48/blowup=16/arity=8/queries=54/pow=16`. The constraints
 and the Poseidon2 constants are not themselves hashed in: they are fixed by the
 software version. Changing any of them is a consensus change and must change the string.
 
@@ -232,8 +294,9 @@ Each output carries:
 | `ovk_wrap` | 80 | AEAD of `ss (32) || owner (32)`, for the sender |
 
     (kem_ct, ss)  = XWing.Encaps(ek)
-    payload_key   = SHAKE256("quartz.payload" || ss || cm)[..32]
-    ovk_wrap_key  = SHAKE256("quartz.ovkwrap" || ovk || cm || kem_ct)[..32]
+    payload_key   = shake("quartz.payload", ss, cm)
+    ovk_wrap_key  = shake("quartz.ovkwrap", ovk, cm, kem_ct)
+    memo_aead_key = shake("quartz.memo", memo_key)
 
 Both AEADs are ChaCha20-Poly1305 with a zero nonce; each key is used once.
 
@@ -241,10 +304,11 @@ Receiving: for every output on chain, decapsulate `kem_ct` with `dk`, derive
 `payload_key`, and try to open `payload`. On success, recompute the commitment from the
 wallet's own `owner`, the transfer's public `asset`, and the decrypted `value` and
 `rseed`, and **discard the note unless it equals `cm`**. ML-KEM never reports failure, so
-a wrong key is detected only by the AEAD tag.
+a wrong key is detected only by the AEAD tag. Wallets ignore zero-value notes.
 
-The sender recovers its own outputs by opening `ovk_wrap`, which yields the shared
-secret and the recipient's `owner`, and then `payload`.
+A sender can recover its own outputs by opening `ovk_wrap`, which yields the shared
+secret and the recipient's `owner`, and then `payload`. The reference wallet does not
+use this yet: it records what it sent locally.
 
 An unused output slot carries a commitment to a zero-value note with a random owner and
 a ciphertext of random bytes of the same length (with a well-formed KEM ciphertext to a
@@ -257,9 +321,10 @@ a memo omit it.
 Scanning cost is one decapsulation per output on chain. Fuzzy message detection is
 removed.
 
-Recipient privacy relies on X-Wing ciphertexts not revealing the public key they were
-made for. This holds for ML-KEM under its standard assumptions; it is listed in
-section 11 as a property to confirm against current literature.
+Recipient privacy relies on the ML-KEM-768 part of the X-Wing ciphertext not revealing
+the key it was made for. The X25519 part is an ephemeral key and adds nothing here:
+unlike confidentiality, this property is not hybrid. Section 11 lists it as a property
+to confirm against current literature.
 
 ## 8. Transactions
 
@@ -272,19 +337,27 @@ A transaction is:
 A transfer is the public inputs of section 6.1 (without `binding`) plus its two
 encrypted outputs.
 
-The **effect hash** is the BLAKE2b-512 hash of the body, computed as in Penumbra. It
-excludes the proofs. Every proof takes it as `binding`. There are no spend authorization
+The **effect hash**: for a protobuf message `m` of type `T`, `EH(m)` is BLAKE2b-512
+over `le64(len(url)) ‖ url ‖ encode(m)`, where `url` is `T`'s type URL. The effect hash
+of a transaction is BLAKE2b-512, personalisation `QuartzEfHs`, over
+`EH(parameters) ‖ EH(memo) ‖ le32(number of actions) ‖ EH(action_1) ‖ …`. A transfer
+contributes the `EH` of its body without the proof; every other action contributes the
+`EH` of the whole action, including a validator definition's signatures. Every proof
+takes `to_field` of the first 32 bytes as `binding`. There are no spend authorization
 signatures and no binding signature: the proofs authorize the transaction.
 
 Validity:
 
 1. Every proof verifies against its transfer and the effect hash.
-2. Every `anchor` is a past root. No nullifier is already spent, and no nullifier
+2. Every `anchor` is the root after a past block, or the root of the empty tree (usable
+   only by transfers whose inputs are all dummies). No nullifier is already spent, and no nullifier
    appears twice in the transaction.
 3. **Balance**, per asset: the sum of `pub_out - pub_in` over the transfers of that asset
    equals what the public actions consume minus what they produce, plus the fee for the
    staking token. All of these amounts are public.
-4. The fee is paid in the staking token and meets the gas price. Every transaction
+4. The fee is paid in the staking token (the chain parameters can list other fee
+   assets; the genesis that `pd network generate` writes lists none) and meets the gas
+   price. Every transaction
    contains at least one transfer and at most four.
 5. Within one transfer the two nullifiers differ, and at most one of `pub_in` and
    `pub_out` is non-zero.
@@ -297,8 +370,11 @@ Its nullifier is still derived inside the proof from the prover's own secrets an
 recorded like any other, so a dummy cannot be used to mark someone else's note as spent,
 and a transaction cannot be replayed.
 
-Gas: a transfer is charged for 180,000 bytes of block space regardless of its exact
-encoding, so that the fee is known before the proof is made.
+Gas: a transfer is charged 180,000 units of block space regardless of its exact
+encoding, so that the fee is known before the proof is made, plus 2,788 of compact-block
+space, 10,000 of verification and 20 of execution (192,808 in total). The genesis
+written by `pd network generate` sets a gas price of 0.1 uquartz per unit unless told
+otherwise (about 0.02 quartz per payment); a price of zero makes block space free.
 
 The asset of a transfer is public. For ordinary payments this reveals nothing, since
 they all use the staking token. Transfers of delegation tokens are visible as such.
@@ -307,9 +383,10 @@ they all use the staking token. Transfers of delegation tokens are visible as su
 
 Encoding rules that fees depend on: a transaction is accepted only in its canonical
 protobuf encoding (re-encoding the decoded transaction must give the same bytes), a
-proof must decode with no bytes left over and is at most 200 kB, and the amounts in
+proof must decode with no bytes left over and is at most 204,800 bytes, and the amounts in
 Delegate, Undelegate and UndelegateClaim actions are at most 2^64 - 1. A claim's
-penalty (the fraction kept) is at most 1.
+penalty (the fraction kept) is at most 1. A panic while decoding a transaction is a
+rejection.
 
 ## 9. Staking
 
@@ -330,8 +407,23 @@ The Penumbra proofs attached to `UndelegateClaim` are removed; the conversion is
 in the clear.
 
 Validator identity keys and consensus keys are ML-DSA-65 (public key 1952 bytes,
-signature 3309 bytes). A validator definition is signed by its identity key. Governance
-keys are removed with governance.
+signature 3309 bytes). Governance keys are removed with governance.
+
+A validator is named by its identity key, the 32 bytes
+`shake("quartz.validator.identity_key", verification_key)`; the definition carries the
+1952-byte verification key and is rejected if the two do not match. A definition
+carries two ML-DSA-65 signatures:
+
+- `auth_sig`, by the identity key, over
+  `"quartz.validator.definition\0" ‖ le32(len(chain_id)) ‖ chain_id ‖ encode(validator)`;
+- `consensus_key_sig`, by the consensus key, over
+  `"quartz.validator.consensus_key\0" ‖ le32(len(chain_id)) ‖ chain_id ‖ identity_key`.
+
+The second is required whenever the definition names a consensus key the validator
+does not already have, so nobody can register a consensus key they do not hold; it may
+be empty otherwise. The chain id stops a definition being replayed on another network.
+A consensus key already used by another validator is refused, and the sequence number
+must increase.
 
 ## 10. Consensus and networking
 
@@ -364,7 +456,7 @@ Limits:
 | Evidence per block (`evidence.max_bytes`) | 1 MB |
 | Transfers per transaction | at most 4 |
 
-At about 178 kB per payment this is roughly 20 payments per block. Throughput is bounded
+At about 179 kB per payment this is roughly 20 payments per block. Throughput is bounded
 by proof size, not by verification time (about 16 ms per proof).
 
 Known limits of the consensus layer: light-client-attack evidence stops fitting in the
@@ -385,4 +477,5 @@ Open, to resolve before a public testnet:
 Deferred beyond v1: diversified addresses, hardware-wallet spending, private
 multi-asset, selective disclosure of single transactions, swaps, bridges, proof
 aggregation, on-chain governance. Upgrades are coordinated halts: validators stop at an
-agreed height (`pd start --halt-height`) and restart on the new version.
+agreed height (`pd start --halt-height`), install the new version, run `pd migrate`
+and restart.

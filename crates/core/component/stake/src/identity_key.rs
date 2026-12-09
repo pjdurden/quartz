@@ -30,7 +30,7 @@ impl IdentityKey {
     /// The identity key of a verification key.
     pub fn from_verification_key(vk: &VerificationKey) -> Self {
         Self(quartz_crypto::field::shake::<32>(
-            "quartz.validator.identity",
+            "quartz.validator.identity_key",
             &[vk.as_bytes()],
         ))
     }
