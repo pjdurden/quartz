@@ -100,6 +100,39 @@ async fn app_processes_transfers() -> anyhow::Result<()> {
     assert!(alice_start > 0, "the test wallet has a genesis allocation");
     assert_eq!(bob.balance_of(staking), 0);
 
+    // 0. A transaction that expires at the last committed height cannot be
+    //    in the next block. The mempool and proposal checks must say so too:
+    //    otherwise it would get into a block, fail there, and pay nothing.
+    {
+        use quartz_sct::component::clock::EpochRead as _;
+        let tip = storage.latest_snapshot().get_block_height().await?;
+        for (expiry_height, expected) in [(tip, false), (tip + 1, true)] {
+            let chain = ChainContext {
+                expiry_height,
+                ..chain_context(&storage).await?
+            };
+            let tx = Planner::new(&alice, &alice_key, chain)?
+                .send(
+                    &mut OsRng,
+                    &bob_key.address(),
+                    Value {
+                        amount: 1u64.into(),
+                        asset_id: staking,
+                    },
+                    None,
+                )
+                .map_err(|e| anyhow!("planning: {e:?}"))?
+                .prove()?;
+            let mut app = App::new(storage.latest_snapshot());
+            app.check_as_of_next_height().await?;
+            assert_eq!(
+                app.deliver_tx(Arc::new(tx)).await.is_ok(),
+                expected,
+                "expiry height {expiry_height} at tip {tip}"
+            );
+        }
+    }
+
     // 1. Alice pays Bob.
     let payment = 250u64;
     let tx = Planner::new(&alice, &alice_key, chain_context(&storage).await?)?

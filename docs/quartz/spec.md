@@ -363,6 +363,10 @@ Validity:
    `pub_out` is non-zero.
 6. Each public action is valid on its own terms.
 
+The mempool and proposal checks judge a transaction as of the block it would enter
+(committed height plus one), so a transaction that would fail in the block for its
+expiry height or epoch is never proposed.
+
 An ordinary payment is one transfer with `pub_in = 0` and `pub_out = fee`.
 
 An unused input slot is a dummy: a zero-value note whose tree membership is not checked.
@@ -371,8 +375,9 @@ recorded like any other, so a dummy cannot be used to mark someone else's note a
 and a transaction cannot be replayed.
 
 Gas: a transfer is charged 180,000 units of block space regardless of its exact
-encoding, so that the fee is known before the proof is made, plus 2,788 of compact-block
-space, 10,000 of verification and 20 of execution (192,808 in total). The genesis
+encoding, so that the fee is known before the proof is made, plus 6,186 of compact-block
+space (which includes a copy of the memo per output), 10,000 of verification and 20 of
+execution (196,206 in total). The genesis
 written by `pd network generate` sets a gas price of 0.1 uquartz per unit unless told
 otherwise (about 0.02 quartz per payment); a price of zero makes block space free.
 
@@ -383,7 +388,8 @@ they all use the staking token. Transfers of delegation tokens are visible as su
 
 Encoding rules that fees depend on: a transaction is accepted only in its canonical
 protobuf encoding (re-encoding the decoded transaction must give the same bytes), a
-proof must decode with no bytes left over and is at most 204,800 bytes, and the amounts in
+proof must be the canonical encoding of what it decodes to (no bytes left over, no
+overlong integers) and is at most 204,800 bytes, and the amounts in
 Delegate, Undelegate and UndelegateClaim actions are at most 2^64 - 1. A claim's
 penalty (the fraction kept) is at most 1. A panic while decoding a transaction is a
 rejection.

@@ -360,6 +360,12 @@ pub fn verify(public: &TransferPublic, proof: &TransferProof) -> Result<(), Veri
         if !rest.is_empty() {
             return Err(VerifyError::Malformed);
         }
+        // One proof, one byte string: the encoding allows overlong integers
+        // and unreduced field elements, which would let anyone alter a
+        // pending transaction's bytes (and so its id) or pad it for free.
+        if postcard::to_allocvec(&decoded).ok().as_deref() != Some(&proof.0[..]) {
+            return Err(VerifyError::Malformed);
+        }
         // The trace height is part of the statement: the proof names it, and
         // only the scheduled height is accepted.
         if decoded.degree_bits != DEGREE_BITS {

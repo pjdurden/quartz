@@ -29,6 +29,13 @@ pub struct Opt {
     #[clap(long, env = "PCLI_PASSWORD_FILE", global = true)]
     pub password_file: Option<PathBuf>,
 
+    /// The largest fee a transaction may pay, in the smallest unit (uquartz).
+    ///
+    /// Gas prices come from the node; this stops a wrong or dishonest node
+    /// from making the wallet spend its balance on fees.
+    #[clap(long, env = "PCLI_MAX_FEE", default_value_t = 1_000_000, global = true)]
+    pub max_fee: u64,
+
     #[clap(subcommand)]
     pub command: Command,
 }
@@ -47,6 +54,7 @@ impl Opt {
             Command::Init(cmd) => cmd.exec(&self.home, self.node, self.password_file.as_deref()),
             command => {
                 let mut app = App::load(&self.home, self.node, self.password_file)?;
+                app.max_fee = self.max_fee;
                 match command {
                     Command::Init(_) => unreachable!("handled above"),
                     Command::View(cmd) => cmd.exec(&mut app).await,

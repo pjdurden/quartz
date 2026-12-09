@@ -313,3 +313,35 @@ fn the_constraints_alone_refuse_a_repeated_schedule() {
     )
     .is_err());
 }
+
+#[test]
+fn a_re_encoded_proof_is_refused() {
+    // postcard reads overlong varints; find places where stretching one byte
+    // into two still decodes to the same proof, and check each is refused.
+    let f = fixture();
+    let public = f.public.clone();
+    let proof = prove(&f.public, &f.witness).expect("honest proof");
+    verify(&public, &proof).expect("honest proof verifies");
+    let mut tried = 0;
+    for at in 0..proof.0.len() {
+        let byte = proof.0[at];
+        if byte >= 0x80 {
+            continue;
+        }
+        let mut bytes = proof.0.clone();
+        bytes[at] = byte | 0x80;
+        bytes.insert(at + 1, 0);
+        let same = postcard::from_bytes::<Proof>(&bytes)
+            .ok()
+            .and_then(|decoded| postcard::to_allocvec(&decoded).ok())
+            .is_some_and(|canonical| canonical == proof.0);
+        if same {
+            tried += 1;
+            assert!(verify(&public, &TransferProof(bytes)).is_err());
+            if tried == 8 {
+                break;
+            }
+        }
+    }
+    assert!(tried > 0, "no alternative encoding found to test");
+}

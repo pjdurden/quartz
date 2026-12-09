@@ -121,11 +121,17 @@ impl GasPrices {
 
     /// Use these gas prices to calculate the fee for a given gas vector.
     pub fn fee(&self, gas: &Gas) -> Fee {
+        // In 128 bits a product of two 64-bit numbers cannot overflow, and
+        // the sum of four such quotients saturates instead of wrapping.
+        let part = |price: u64, gas: u64| (price as u128 * gas as u128) / 1_000;
         let amount = Amount::from(
-            (self.block_space_price * gas.block_space) / 1_000
-                + (self.compact_block_space_price * gas.compact_block_space) / 1_000
-                + (self.verification_price * gas.verification) / 1_000
-                + (self.execution_price * gas.execution) / 1_000,
+            part(self.block_space_price, gas.block_space)
+                .saturating_add(part(
+                    self.compact_block_space_price,
+                    gas.compact_block_space,
+                ))
+                .saturating_add(part(self.verification_price, gas.verification))
+                .saturating_add(part(self.execution_price, gas.execution)),
         );
 
         Fee(Value {

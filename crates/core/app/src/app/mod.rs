@@ -68,6 +68,23 @@ impl App {
         Self { state }
     }
 
+    /// Makes this (throwaway) instance judge transactions as the block at
+    /// `height` will: the committed state still records the previous height,
+    /// so without this a transaction expiring at the previous height, or a
+    /// staking action for an epoch that has just ended, would pass here and
+    /// then fail inside the block, where it would take up space for free.
+    pub fn check_as_of_height(&mut self, height: u64) {
+        let state = Arc::get_mut(&mut self.state).expect("no other references to app state");
+        quartz_sct::component::clock::EpochManager::put_block_height(state, height);
+    }
+
+    /// As [`Self::check_as_of_height`], for the block after the committed one.
+    pub async fn check_as_of_next_height(&mut self) -> Result<()> {
+        let height = self.state.get_block_height().await?;
+        self.check_as_of_height(height.saturating_add(1));
+        Ok(())
+    }
+
     /// Returns whether the application is ready to start.
     #[instrument(skip_all, ret)]
     ///
@@ -163,6 +180,7 @@ impl App {
         // It is also capped at our own limit, which `process_proposal` enforces:
         // the consensus limit leaves room for validator signatures and may
         // therefore allow more transaction bytes than we accept.
+        self.check_as_of_height(proposal.height.value());
         let max_proposal_size_bytes =
             (proposal.max_tx_bytes as u64).min(MAX_BLOCK_TXS_PAYLOAD_BYTES as u64);
         // Tracking the size of the proposal
@@ -225,6 +243,7 @@ impl App {
         // 2. Individual transactions are at most [`MAX_TRANSACTION_SIZE_BYTES`]
         // 3. The total transaction payload is below [`MAX_BLOCK_PAYLOAD_SIZE_BYTES`]
         // 4. Each transaction applies successfully.
+        self.check_as_of_height(proposal.height.value());
         let mut evidence_buffer: Vec<u8> = Vec::with_capacity(MAX_EVIDENCE_SIZE_BYTES);
         let mut bytes_tracker = 0usize;
 

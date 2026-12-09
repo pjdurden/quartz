@@ -143,7 +143,7 @@ impl NodeClient {
 
     /// The current exchange rate of a validator's delegation token.
     pub async fn validator_rate(&self, identity_key: IdentityKey) -> anyhow::Result<RateData> {
-        StakeClient::new(self.channel.clone())
+        let rate_data: RateData = StakeClient::new(self.channel.clone())
             .current_validator_rate(CurrentValidatorRateRequest::from(identity_key))
             .await
             .map_err(|status| match status.code() {
@@ -151,7 +151,15 @@ impl NodeClient {
                 _ => anyhow!("could not fetch the rate of validator {identity_key}: {status}"),
             })?
             .into_inner()
-            .try_into()
+            .try_into()?;
+        // The staking actions name the validator found in this answer, so a
+        // node must not be able to answer about a different one.
+        anyhow::ensure!(
+            rate_data.identity_key == identity_key,
+            "the node answered with the rate of a different validator ({})",
+            rate_data.identity_key
+        );
+        Ok(rate_data)
     }
 
     /// All validators, optionally including those outside the active set.

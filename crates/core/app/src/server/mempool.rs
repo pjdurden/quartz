@@ -39,7 +39,12 @@ impl Mempool {
 
         let mut app = App::new(self.storage.latest_snapshot());
 
-        match app.deliver_tx_bytes(tx_bytes.as_ref()).await {
+        // Judge the transaction as the next block will.
+        let checked = match app.check_as_of_next_height().await {
+            Ok(()) => app.deliver_tx_bytes(tx_bytes.as_ref()).await,
+            Err(e) => Err(e),
+        };
+        match checked {
             Ok(events) => {
                 let elapsed = start.elapsed();
                 tracing::info!(?elapsed, "tx accepted");

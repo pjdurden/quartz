@@ -13,9 +13,10 @@ use crate::{Action, Transaction};
 /// Fees are estimated before the proof exists, so the cost uses this fixed
 /// figure instead of the real encoding, which varies by a few hundred bytes.
 pub const TRANSFER_BLOCK_SPACE: u64 = 180_000;
-/// The bytes a transfer puts in a compact block: two nullifiers and two outputs.
-pub const TRANSFER_COMPACT_BLOCK_SPACE: u64 =
-    2 * 34 + 2 * (34 + 34 + OUTPUT_CIPHERTEXT_SIZE as u64 + 4);
+/// The bytes a transfer puts in a compact block: two nullifiers and two
+/// outputs, each output with a copy of the transaction's memo.
+pub const TRANSFER_COMPACT_BLOCK_SPACE: u64 = 2 * 34
+    + 2 * (34 + 34 + OUTPUT_CIPHERTEXT_SIZE as u64 + 4 + crate::memo::MEMO_CIPHERTEXT_LEN_BYTES as u64 + 3);
 
 pub trait GasCost {
     fn gas_cost(&self) -> Gas;

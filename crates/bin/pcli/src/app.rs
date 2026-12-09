@@ -32,6 +32,8 @@ pub struct App {
     password_file: Option<PathBuf>,
     /// The spend key, once decrypted.
     unlocked: Option<SpendKey>,
+    /// The largest fee a transaction may pay, in the smallest unit.
+    pub max_fee: u64,
 }
 
 impl App {
@@ -50,6 +52,7 @@ impl App {
             node: None,
             password_file,
             unlocked: None,
+            max_fee: u64::MAX,
         })
     }
 
@@ -146,9 +149,23 @@ impl App {
         // and read the memos of newly received notes. Neither is essential,
         // so a failure here only costs the nicer display.
         let state = self.state.as_mut().expect("loaded above");
-        for id in state.unnamed_assets() {
-            if let Ok(Some(metadata)) = node.asset_metadata(id).await {
-                state.register_denom(&metadata.base_denom().denom);
+        if !state.unnamed_assets().is_empty() {
+            // Delegation tokens are named after their validator; the full
+            // validator list names them without telling the node which ones
+            // this wallet holds.
+            if let Ok(validators) = node.validators(true).await {
+                for info in validators {
+                    let token = quartz_stake::DelegationToken::new(info.validator.identity_key);
+                    state.register_denom(&token.denom().base_denom().denom);
+                }
+            }
+            // What is still unnamed (unbonding tokens in a wallet restored
+            // from its seed phrase) can only be asked for one by one, which
+            // does tell the node that this wallet holds them.
+            for id in state.unnamed_assets() {
+                if let Ok(Some(metadata)) = node.asset_metadata(id).await {
+                    state.register_denom(&metadata.base_denom().denom);
+                }
             }
         }
         self.save_state()
@@ -187,6 +204,12 @@ impl App {
         println!(
             "Fee: {}",
             format_value(plan.transaction_parameters.fee.0, &cache)
+        );
+        anyhow::ensure!(
+            plan.transaction_parameters.fee.amount() <= quartz_num::Amount::from(self.max_fee),
+            "the fee is above the limit of {} (smallest units). The node sets the gas \
+             price: check that you trust it, or raise the limit with --max-fee",
+            self.max_fee
         );
         eprintln!("Building the transaction...");
         // Proving is CPU work; keep it off the async runtime's threads.
