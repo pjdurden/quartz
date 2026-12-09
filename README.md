@@ -1,7 +1,8 @@
-# Quartz
+# Project Quartz
 
-Quartz is a shielded proof-of-stake chain built from [Penumbra]'s code with
-its public-key cryptography replaced by post-quantum constructions:
+Project Quartz is a post-quantum private-payments chain. It is a fork of
+[Penumbra]: a shielded proof-of-stake chain built from Penumbra's code, with
+Penumbra's public-key cryptography replaced by post-quantum constructions:
 
 | Part | Penumbra | Quartz |
 |---|---|---|
@@ -22,13 +23,51 @@ were removed.
   [docs/quartz/running-a-node.md](docs/quartz/running-a-node.md)
 - Consensus engine changes: [consensus/README.md](consensus/README.md)
 
+## Testnet
+
+A test network, `quartz-testnet-1`, is running with two validators on two
+machines. Its tokens have no value and it can be reset at any time.
+
+| | |
+|---|---|
+| Chain id | `quartz-testnet-1` |
+| Block time | about 5 seconds |
+| Epoch | 200 blocks |
+| Unbonding delay | 600 blocks |
+| Public endpoint | not published yet |
+
+To look at a network you run yourself, start the small block explorer and
+open http://127.0.0.1:8090:
+
+    python3 deployments/explorer/explorer.py --rpc http://127.0.0.1:26657
+
+It shows blocks, validators and transaction sizes. Payments are private, so
+it cannot show who paid whom or how much.
+
 ## Status
 
 Experimental. The software runs end to end on local multi-validator
-networks, but the cryptographic design has not been independently reviewed
+networks and on the two-machine testnet above, but the cryptographic design has not been independently reviewed
 and one of its building blocks (hiding FRI in Plonky3) is itself unaudited.
 It must not hold real value yet. The open items are listed in section 11 of
 the spec.
+
+## Next steps
+
+1. Independent review of the cryptography: the transfer circuit, Plonky3's
+   hiding FRI, and the consensus patches (spec section 11).
+2. Pinned test vectors for every consensus-critical derivation, starting
+   with a stored transfer proof.
+3. A larger testnet: at least four validators run by different operators
+   over the public internet, with slashing and upgrades exercised live.
+4. Operations: run the nodes as services, publish container images, and
+   run the CI workflow (it has never been run).
+5. Launch tooling: let genesis validators supply their own keys instead of
+   having them generated on one machine; enforce the upgrade height.
+6. Throughput: a block holds about 23 payments today because proofs are
+   about 180 kB each. Proof aggregation is the route to more.
+7. Later: diversified addresses, hardware-wallet signing, more than one
+   private asset.
 
 ## Layout
 
@@ -40,7 +79,7 @@ the spec.
 | `crates/bin/pcli`, `crates/wallet` | the command-line wallet |
 | `consensus` | patches that turn CometBFT v0.37.18 into `cometbft-quartz` |
 | `vendor` | tendermint-rs with the ML-DSA-65 key type |
-| `deployments` | local network scripts, systemd units, container build |
+| `deployments` | local network scripts, systemd units, container build, block explorer |
 
 ## Tests
 
