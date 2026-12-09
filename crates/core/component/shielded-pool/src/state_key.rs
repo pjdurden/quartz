@@ -11,6 +11,11 @@ pub mod denom_metadata_by_asset {
     }
 }
 
+/// The encrypted memo of the transaction being executed, if it has one.
+pub fn current_memo() -> &'static str {
+    "shielded_pool/current_memo"
+}
+
 pub fn pending_notes() -> &'static str {
     "shielded_pool/pending_notes"
 }

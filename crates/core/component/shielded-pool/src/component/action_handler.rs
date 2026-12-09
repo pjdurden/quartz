@@ -48,7 +48,12 @@ impl ActionHandler for Transfer {
             state.record_proto(event::EventSpend { nullifier }.to_proto());
         }
 
-        for payload in self.body.note_payloads() {
+        // Wallets read memos from the compact block, next to the notes.
+        let memo: Vec<u8> = state
+            .object_get(crate::state_key::current_memo())
+            .unwrap_or_default();
+        for mut payload in self.body.note_payloads() {
+            payload.memo = memo.clone();
             let note_commitment = payload.note_commitment;
             state.add_note_payload(payload, source.clone()).await?;
             state.record_proto(event::EventOutput { note_commitment }.to_proto());

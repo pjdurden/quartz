@@ -66,11 +66,16 @@ impl ViewCmd {
                         record.height_created,
                     );
                     if let Some(memo) = &record.memo {
+                        // The text and the return address are whatever the
+                        // sender chose to write; nothing verifies them.
                         if !memo.text.is_empty() {
-                            println!("    memo: {}", memo.text);
+                            println!("    memo: {}", printable(&memo.text));
                         }
                         if memo.return_address != state.address() {
-                            println!("    from: {}", memo.return_address);
+                            println!(
+                                "    reply-to, as given by the sender (unverified): {}",
+                                memo.return_address
+                            );
                         }
                     }
                 }
@@ -100,5 +105,31 @@ impl ViewCmd {
             }
         }
         Ok(())
+    }
+}
+
+/// Memo text comes from whoever sent the payment. Control characters could
+/// rewrite what the terminal shows (hide lines, fake others), so they are
+/// shown escaped.
+fn printable(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| {
+            if c.is_control() {
+                c.escape_default().collect::<Vec<char>>()
+            } else {
+                vec![c]
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn control_characters_are_escaped() {
+        assert_eq!(super::printable("thanks!"), "thanks!");
+        let shown = super::printable("a\u{1b}[2K\rfake\nline");
+        assert!(!shown.chars().any(char::is_control));
+        assert!(shown.contains("fake"));
     }
 }

@@ -128,6 +128,11 @@ pub mod state_payload {
         pub asset_id: ::core::option::Option<
             super::super::super::super::asset::v1::AssetId,
         >,
+        /// The encrypted memo of the transaction that created the output, so that
+        /// a wallet reads its memos while scanning and never has to ask a node for
+        /// particular transactions. Empty for notes the chain mints itself.
+        #[prost(bytes = "vec", tag = "4")]
+        pub memo: ::prost::alloc::vec::Vec<u8>,
     }
     impl ::prost::Name for Output {
         const NAME: &'static str = "Output";

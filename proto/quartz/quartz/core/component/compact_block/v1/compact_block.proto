@@ -51,6 +51,10 @@ message StatePayload {
     bytes commitment = 1;
     bytes ciphertext = 2;
     asset.v1.AssetId asset_id = 3;
+    // The encrypted memo of the transaction that created the output, so that
+    // a wallet reads its memos while scanning and never has to ask a node for
+    // particular transactions. Empty for notes the chain mints itself.
+    bytes memo = 4;
   }
   // The source of the payload, if known.
   sct.v1.CommitmentSource source = 1;

@@ -51,9 +51,8 @@ pub struct NoteRecord {
     pub memo_key: [u8; 32],
     /// The decrypted memo, if the transaction had one and it has been fetched.
     pub memo: Option<MemoRecord>,
-    /// Whether the creating transaction has been checked for a memo. Compact
-    /// blocks carry no memos, so this stays `false` until someone fetches the
-    /// full transaction (see `NodeClient::fetch_memos`).
+    /// Whether the memo has been looked for. Always true for notes scanned
+    /// by this version, which reads memos from the compact block.
     #[serde(default)]
     pub memo_checked: bool,
 }
@@ -271,20 +270,6 @@ impl WalletState {
         })
     }
 
-    /// Records the outcome of looking for the memo of the note with the given
-    /// commitment: the decrypted memo, or `None` if its transaction had none.
-    pub fn set_memo(&mut self, commitment: tct::StateCommitment, memo: Option<MemoRecord>) {
-        if let Some(record) = self
-            .data
-            .notes
-            .iter_mut()
-            .find(|record| record.commitment == commitment)
-        {
-            record.memo = memo;
-            record.memo_checked = true;
-        }
-    }
-
     /// Remembers a base denomination (for example `udelegation_quartzvalid1…`),
     /// so that the asset can be shown and parsed by name.
     pub fn register_denom(&mut self, base_denom: &str) {
@@ -364,6 +349,16 @@ impl WalletState {
                     .tree
                     .insert(tct::Witness::Keep, commitment)
                     .context("could not add a commitment to the tree")?;
+                // The memo comes with the note. A transaction with nothing to
+                // say carries a blank one, which is not worth recording.
+                let memo = quartz_transaction::memo::MemoCiphertext(payload.note.memo.clone())
+                    .decrypt(memo_key)
+                    .ok()
+                    .filter(|plaintext| !plaintext.text().is_empty())
+                    .map(|plaintext| MemoRecord {
+                        return_address: plaintext.return_address(),
+                        text: plaintext.text().to_string(),
+                    });
                 let nullifier = note.nullifier(nk, position);
                 self.by_nullifier.insert(nullifier, self.data.notes.len());
                 self.data.notes.push(NoteRecord {
@@ -375,8 +370,8 @@ impl WalletState {
                     height_spent: None,
                     source: payload.source.clone(),
                     memo_key,
-                    memo: None,
-                    memo_checked: false,
+                    memo,
+                    memo_checked: true,
                 });
                 result.received.push(commitment);
             }

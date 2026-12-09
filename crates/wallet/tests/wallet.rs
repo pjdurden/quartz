@@ -92,6 +92,7 @@ impl Chain {
             note_commitment: commitment,
             ciphertext,
             asset_id: value.asset_id,
+            memo: Vec::new(),
         }
     }
 
@@ -157,7 +158,10 @@ impl Chain {
                 self.spent.insert(nullifier);
                 nullifiers.push(nullifier);
             }
-            for payload in tx.note_payloads() {
+            // The chain copies the transaction's memo next to each new note.
+            let memo = tx.memo().map(|memo| memo.0.clone()).unwrap_or_default();
+            for mut payload in tx.note_payloads() {
+                payload.memo = memo.clone();
                 state_payloads.push((payload, CommitmentSource::transaction()).into());
             }
         }

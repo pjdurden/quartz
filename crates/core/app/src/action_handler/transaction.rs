@@ -93,6 +93,9 @@ impl AppActionHandler for Transaction {
         // While we have access to the full Transaction, hash it to
         // obtain a NoteSource we can cache for various actions.
         state.put_current_source(Some(self.id()));
+        // The memo travels with the notes into the compact block.
+        let memo: Vec<u8> = self.memo().map(|memo| memo.0.clone()).unwrap_or_default();
+        state.object_put(quartz_shielded_pool::state_key::current_memo(), memo);
 
         // Check and record the transaction's fee payment,
         // before doing the rest of execution.
@@ -110,6 +113,7 @@ impl AppActionHandler for Transaction {
 
         // Delete the note source, in case someone else tries to read it.
         state.put_current_source(None);
+        state.object_delete(quartz_shielded_pool::state_key::current_memo());
 
         Ok(())
     }

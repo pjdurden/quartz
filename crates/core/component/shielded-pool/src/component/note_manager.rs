@@ -59,6 +59,7 @@ pub trait NoteManager: StateWrite {
                 note_commitment: commitment,
                 ciphertext,
                 asset_id: value.asset_id,
+                memo: Vec::new(),
             },
             source,
         )

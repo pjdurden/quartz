@@ -80,6 +80,7 @@ impl TransferBody {
             note_commitment: output.commitment,
             ciphertext: output.ciphertext,
             asset_id: self.asset_id,
+            memo: Vec::new(),
         })
     }
 }

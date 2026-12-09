@@ -28,7 +28,6 @@ use quartz_asset::{asset, Balance, Value, STAKING_TOKEN_ASSET_ID};
 use quartz_fee::{Fee, Gas, GasPrices};
 use quartz_keys::{Address, SpendKey};
 use quartz_num::Amount;
-use quartz_proto::DomainType as _;
 use quartz_sct::epoch::Epoch;
 use quartz_shielded_pool::{SpendAuthority, TransferInput, TransferRecipient, UnprovenTransfer};
 use quartz_stake::{
@@ -617,13 +616,26 @@ impl<'a> Planner<'a> {
         // our change) can read the memo. Without a memo the key is unused.
         let mut memo_key = [0u8; 32];
         rng.fill_bytes(&mut memo_key);
-        let memo = memo
-            .map(|text| {
-                let plaintext = MemoPlaintext::new(self.state.address(), text)?;
-                MemoCiphertext::encrypt(memo_key, &plaintext)
-            })
-            .transpose()
-            .context("could not attach the memo")?;
+        // Every transaction carries a memo ciphertext, so that an observer
+        // cannot tell payments with a message from other transactions. With
+        // nothing to say it is a blank memo with a throwaway return address:
+        // the payee of a payment without a message does not learn who paid.
+        let plaintext = match memo {
+            Some(text) => MemoPlaintext::new(self.state.address(), text),
+            None => {
+                let mut seed = [0u8; 32];
+                rng.fill_bytes(&mut seed);
+                Ok(MemoPlaintext::blank_memo(
+                    quartz_keys::keys::SpendKey::new(seed, 0)
+                        .full_viewing_key()
+                        .address(),
+                ))
+            }
+        }
+        .context("could not attach the memo")?;
+        let memo = Some(
+            MemoCiphertext::encrypt(memo_key, &plaintext).context("could not attach the memo")?,
+        );
 
         let mut unproven: Vec<UnprovenAction> = Vec::new();
         for spec in specs {

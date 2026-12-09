@@ -91,6 +91,10 @@ pub struct NotePayload {
     pub note_commitment: StateCommitment,
     pub ciphertext: OutputCiphertext,
     pub asset_id: asset::Id,
+    /// The encrypted memo of the transaction that created the note; empty if
+    /// there is none. Not part of the transfer itself: the chain copies it
+    /// here for the benefit of scanning wallets.
+    pub memo: Vec<u8>,
 }
 
 impl NotePayload {
@@ -141,6 +145,7 @@ impl From<NotePayload> for pb_cb::state_payload::Output {
             commitment: payload.note_commitment.to_bytes().to_vec(),
             ciphertext: payload.ciphertext.to_bytes(),
             asset_id: Some(payload.asset_id.into()),
+            memo: payload.memo,
         }
     }
 }
@@ -158,6 +163,7 @@ impl TryFrom<pb_cb::state_payload::Output> for NotePayload {
                 .asset_id
                 .ok_or_else(|| anyhow!("missing asset id"))?
                 .try_into()?,
+            memo: msg.memo,
         })
     }
 }

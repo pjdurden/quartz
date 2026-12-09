@@ -43,11 +43,11 @@ use quartz_proto::{
 };
 use quartz_sct::{epoch::Epoch, Nullifier};
 use quartz_stake::{rate::RateData, validator, IdentityKey, Penalty};
-use quartz_transaction::{memo::MemoCiphertext, Transaction};
+use quartz_transaction::Transaction;
 use quartz_txhash::TransactionId;
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 
-use crate::state::{MemoRecord, WalletState};
+use crate::state::WalletState;
 
 /// Blocks can hold megabytes of transactions; the default gRPC limit is 4 MB.
 const MAX_MESSAGE_SIZE: usize = 64 * 1024 * 1024;
@@ -352,49 +352,6 @@ impl NodeClient {
             on_block(block.height);
         }
         Ok(found)
-    }
-
-    /// Fetches and decrypts the memos of received notes that do not have one
-    /// yet. Compact blocks do not carry memos, so this downloads the full
-    /// transactions of each block that created such a note. Returns how many
-    /// memos were found.
-    pub async fn fetch_memos(&self, state: &mut WalletState) -> anyhow::Result<usize> {
-        use quartz_sct::CommitmentSource;
-        use std::collections::BTreeMap;
-
-        // Group the notes that could have a memo by the block that created them.
-        let mut wanted: BTreeMap<u64, Vec<_>> = BTreeMap::new();
-        for record in state.notes() {
-            if !record.memo_checked && matches!(record.source, CommitmentSource::Transaction { .. })
-            {
-                wanted
-                    .entry(record.height_created)
-                    .or_default()
-                    .push((record.commitment, record.memo_key));
-            }
-        }
-
-        let mut count = 0;
-        for (height, notes) in wanted {
-            let transactions = self.transactions_by_height(height).await?;
-            for (commitment, memo_key) in notes {
-                let memo: Option<&MemoCiphertext> = transactions
-                    .iter()
-                    .find(|tx| tx.state_commitments().any(|c| c == commitment))
-                    .and_then(|tx| tx.memo());
-                // Our own change notes carry the memo key too, so memos we
-                // sent show up next to the change they came with.
-                let record = memo
-                    .and_then(|memo| memo.decrypt(memo_key).ok())
-                    .map(|plaintext| MemoRecord {
-                        return_address: plaintext.return_address(),
-                        text: plaintext.text().to_string(),
-                    });
-                count += usize::from(record.is_some());
-                state.set_memo(commitment, record);
-            }
-        }
-        Ok(count)
     }
 
     /// Broadcasts a transaction and waits until it is in a block, syncing the

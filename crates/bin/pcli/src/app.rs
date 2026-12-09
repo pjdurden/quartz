@@ -151,9 +151,6 @@ impl App {
                 state.register_denom(&metadata.base_denom().denom);
             }
         }
-        if let Err(error) = node.fetch_memos(state).await {
-            eprintln!("Note: could not fetch memos ({error:#}).");
-        }
         self.save_state()
     }
 
