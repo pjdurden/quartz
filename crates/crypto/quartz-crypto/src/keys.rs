@@ -26,10 +26,13 @@ pub enum KeyError {
 }
 
 /// The root secret of an account.
+///
+/// It holds a seed derived for this one account, not the wallet's root seed:
+/// a spend key that leaks or is exported gives away its own account only, not
+/// the other accounts of the same seed phrase.
 #[derive(Clone)]
 pub struct SpendKey {
     seed: [u8; 32],
-    index: u32,
 }
 
 impl Drop for SpendKey {
@@ -39,12 +42,15 @@ impl Drop for SpendKey {
 }
 
 impl SpendKey {
-    pub fn new(seed: [u8; 32], index: u32) -> Self {
-        Self { seed, index }
+    /// The spend key of account `index` of a root seed.
+    pub fn new(root_seed: [u8; 32], index: u32) -> Self {
+        Self {
+            seed: shake::<32>("quartz.account", &[&root_seed, &index.to_le_bytes()]),
+        }
     }
 
     fn part<const N: usize>(&self, label: &str) -> [u8; N] {
-        shake::<N>(label, &[&self.seed, &self.index.to_le_bytes()])
+        shake::<N>(label, &[&self.seed])
     }
 
     /// The spend secret proven inside every transfer.
@@ -77,24 +83,16 @@ impl SpendKey {
         crate::sign::SigningKey::from_seed(self.part::<32>("quartz.validator.identity"))
     }
 
-    pub fn to_bytes(&self) -> [u8; 36] {
-        let mut out = [0u8; 36];
-        out[..32].copy_from_slice(&self.seed);
-        out[32..].copy_from_slice(&self.index.to_le_bytes());
-        out
+    pub fn to_bytes(&self) -> [u8; 32] {
+        self.seed
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
-        if bytes.len() != 36 {
-            return Err(KeyError::Length {
-                expected: 36,
-                got: bytes.len(),
-            });
-        }
-        Ok(Self {
-            seed: bytes[..32].try_into().expect("32 bytes"),
-            index: u32::from_le_bytes(bytes[32..].try_into().expect("4 bytes")),
-        })
+        let seed: [u8; 32] = bytes.try_into().map_err(|_| KeyError::Length {
+            expected: 32,
+            got: bytes.len(),
+        })?;
+        Ok(Self { seed })
     }
 }
 
@@ -247,16 +245,42 @@ impl core::fmt::Debug for Address {
     }
 }
 
+/// Length of the checksum inside an address's text form.
+const ADDRESS_CHECKSUM_SIZE: usize = 4;
+
+fn address_checksum(bytes: &[u8]) -> [u8; ADDRESS_CHECKSUM_SIZE] {
+    shake::<ADDRESS_CHECKSUM_SIZE>("quartz.address.checksum", &[bytes])
+}
+
+// An address is about 2,000 characters, twice the length up to which the
+// bech32m checksum guarantees to catch small errors. Its text form therefore
+// carries a second checksum, a hash of the address, inside the bech32m data.
 impl core::fmt::Display for Address {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&bech32_encode(ADDRESS_PREFIX, &self.to_bytes()))
+        let mut bytes = self.to_bytes();
+        let checksum = address_checksum(&bytes);
+        bytes.extend_from_slice(&checksum);
+        f.write_str(&bech32_encode(ADDRESS_PREFIX, &bytes))
     }
 }
 
 impl core::str::FromStr for Address {
     type Err = KeyError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::from_bytes(&bech32_decode(ADDRESS_PREFIX, s)?)
+        let bytes = bech32_decode(ADDRESS_PREFIX, s)?;
+        if bytes.len() != ADDRESS_SIZE + ADDRESS_CHECKSUM_SIZE {
+            return Err(KeyError::Length {
+                expected: ADDRESS_SIZE + ADDRESS_CHECKSUM_SIZE,
+                got: bytes.len(),
+            });
+        }
+        let (address, checksum) = bytes.split_at(ADDRESS_SIZE);
+        if address_checksum(address) != checksum {
+            return Err(KeyError::Encoding(
+                "the address is damaged (checksum mismatch)".into(),
+            ));
+        }
+        Self::from_bytes(address)
     }
 }
 
@@ -326,5 +350,42 @@ mod tests {
     fn viewing_key_round_trips() {
         let fvk = SpendKey::new([9; 32], 3).full_viewing_key();
         assert_eq!(fvk.to_string().parse::<FullViewingKey>().unwrap(), fvk);
+    }
+
+    /// Bech32m only guarantees to catch small errors in strings of up to
+    /// 1023 characters: beyond that, the same error applied to two characters
+    /// 1023 apart goes unnoticed. The inner checksum catches those.
+    #[test]
+    fn address_text_detects_errors_bech32m_misses() {
+        const CHARSET: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+        let address = SpendKey::new([7; 32], 0).address();
+        let text = address.to_string();
+        assert_eq!(text.parse::<Address>().unwrap(), address);
+        let data_start = text.find('1').unwrap() + 1;
+        let flip = |c: u8| {
+            let index = CHARSET.iter().position(|x| *x == c).unwrap();
+            CHARSET[index ^ 1]
+        };
+        for offset in [0usize, 5, 100, 511, 900] {
+            let mut bytes = text.clone().into_bytes();
+            for position in [data_start + offset, data_start + offset + 1023] {
+                bytes[position] = flip(bytes[position]);
+            }
+            let damaged = String::from_utf8(bytes).unwrap();
+            assert!(damaged.parse::<Address>().is_err(), "offset {offset}");
+        }
+    }
+
+    /// The exported spend key of one account says nothing about another.
+    #[test]
+    fn accounts_are_independent() {
+        let a = SpendKey::new([7; 32], 0);
+        let b = SpendKey::new([7; 32], 1);
+        assert_ne!(a.to_bytes(), b.to_bytes());
+        assert_ne!(a.to_bytes(), [7; 32]);
+        assert_eq!(
+            SpendKey::from_bytes(&a.to_bytes()).unwrap().address(),
+            a.address()
+        );
     }
 }

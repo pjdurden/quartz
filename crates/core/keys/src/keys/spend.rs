@@ -15,7 +15,7 @@ use crate::Address;
 
 /// The length of the byte encoding of a spend key: a 32-byte seed followed by
 /// the little-endian account index.
-pub const SPENDKEY_LEN_BYTES: usize = 36;
+pub const SPENDKEY_LEN_BYTES: usize = 32;
 
 /// A key representing a single spending authority: the root secret of one
 /// account, from which all of the account's other keys derive.
@@ -88,9 +88,10 @@ impl SpendKey {
     ///
     /// The choice of KDF (PBKDF2), iteration count, PRF (HMAC-SHA512) and salt (the
     /// string "mnemonic", i.e. no passphrase) are specified in [`BIP39`]. The seed is the
-    /// first 32 bytes of the BIP39 seed; the account index is mixed in when the
-    /// account's keys are derived from the seed, so the accounts of one seed
-    /// phrase are independent spend authorities.
+    /// first 32 bytes of the BIP39 seed. Each account's spend key is a separate
+    /// seed derived from it and the account number, so the accounts of one seed
+    /// phrase are independent: a spend key that leaks exposes its own account
+    /// only.
     ///
     /// [`BIP39`]: https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
     pub fn from_seed_phrase(seed_phrase: SeedPhrase, account: u32) -> Self {
@@ -170,20 +171,25 @@ mod tests {
     }
 
     #[test]
-    fn seed_is_prefix_of_bip39_seed() {
+    fn account_key_comes_from_the_bip39_seed() {
         // Test vector from https://github.com/trezor/python-mnemonic/blob/master/vectors.json,
-        // recomputed without the "TREZOR" passphrase.
+        // recomputed without the "TREZOR" passphrase: the first 32 bytes of the
+        // BIP39 seed are the wallet's root seed.
+        let root: [u8; 32] =
+            hex::decode("5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc1")
+                .expect("hex")
+                .try_into()
+                .expect("32 bytes");
         let phrase = SeedPhrase::from_str(
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
         )
         .expect("valid seed phrase");
         let spend_key = SpendKey::from_seed_phrase(phrase, 7);
-        let bytes = spend_key.to_bytes();
-        assert_eq!(
-            hex::encode(&bytes[..32]),
-            "5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc1"
-        );
-        assert_eq!(bytes[32..], 7u32.to_le_bytes());
+        // The spend key is the account's own seed, derived from the root
+        // seed and the account number; it does not contain the root seed.
+        assert_eq!(spend_key.to_bytes(), SpendKey::new(root, 7).to_bytes());
+        assert_ne!(spend_key.to_bytes(), root);
+        assert_ne!(spend_key.to_bytes(), SpendKey::new(root, 8).to_bytes());
     }
 
     #[test]
@@ -242,7 +248,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_encodings() {
-        assert!(SpendKey::try_from(&[0u8; 32][..]).is_err());
+        assert!(SpendKey::try_from(&[0u8; 36][..]).is_err());
         assert!(SpendKey::try_from(pb::SpendKey { inner: vec![0; 37] }).is_err());
         assert!(SpendKey::from_str(&test_keys::ADDRESS_0.to_string()).is_err());
     }
