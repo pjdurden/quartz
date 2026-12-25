@@ -27,6 +27,7 @@ Needs Rust 1.95, a C compiler with libclang, Go 1.27 or newer, and git.
     deployments/scripts/devnet-join-test.sh       # a new node becomes a validator
     deployments/scripts/devnet-upgrade-test.sh    # coordinated halt and restart
     deployments/scripts/run-local-testnet.sh 4    # just run four validators; Ctrl-C to stop
+    deployments/scripts/devnet-load-test.py 4 10  # block times and sizes with 4, then 10 validators
 
 A small block explorer shows a node's blocks, validators and transaction
 sizes (payments are private, so not who paid whom or how much):
@@ -203,6 +204,8 @@ local network.
   transactions, about 20 payments.
 - A validator's signature is 3.3 kB, so blocks grow with the validator set
   (about 340 kB per 100 validators).
+- Keep `--active-validator-limit` at 142 or below: with more validators, evidence of
+  an attack on light clients may be too large to be put in a block. The default is 80.
 - External signers such as tmkms do not support these keys.
 - Upgrades are coordinated between validators off-chain (see above); there
   is no on-chain governance. An upgrade can change the rules from a given

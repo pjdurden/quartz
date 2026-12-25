@@ -498,10 +498,19 @@ Limits:
 At about 179 kB per payment this is roughly 20 payments per block. Throughput is bounded
 by proof size, not by verification time (about 16 ms per proof).
 
-Known limits of the consensus layer: light-client-attack evidence stops fitting in the
-evidence limit at roughly 190 validators; vote gossip is about 30 times larger than with
-Ed25519 and was only run on small local networks; external signers (tmkms, Horcrux) do
-not support these keys.
+Known limits of the consensus layer:
+
+- Light-client-attack evidence carries the false block's commit and validator set and
+  names the guilty validators again with their keys. It is certain to fit in the 1 MB
+  evidence limit only up to 142 validators (the worst case: all signed and all are
+  guilty). Evidence that does not fit cannot be put in a block, so that attack is not
+  slashed.
+  The default limit of 80 active validators is below this; raising
+  `active_validator_limit` above 142 also needs a larger evidence limit.
+- Vote gossip is about 30 times larger than with Ed25519. Sizes, and measurements on
+  networks inside one computer, are in `docs/quartz/load-test.md`. No network with real
+  delays between validators has been measured.
+- External signers (tmkms, Horcrux) do not support these keys.
 
 ## 11. Open questions and deferred work
 
@@ -511,7 +520,9 @@ Open, to resolve before a public testnet:
 2. Confirm the key-anonymity claim for X-Wing ciphertexts (section 7).
 3. Independent review of the transfer circuit and of the consensus patches; neither
    has had one.
-4. Load testing with a realistic validator count (signature and vote sizes, section 10).
+4. Load testing with a realistic validator count. Sizes are settled: a model checked
+   byte for byte against the engine (`docs/quartz/load-test.md`). Still open: block times
+   with many validators on separate machines, with real network delay.
 
 Deferred beyond v1: diversified addresses, hardware-wallet spending, private
 multi-asset, selective disclosure of single transactions, swaps, bridges, proof

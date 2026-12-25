@@ -319,8 +319,9 @@ impl NetworkConfig {
                     // Evidence expires only once it is older than both limits,
                     // so the time limit is kept short and the block count rules.
                     max_age_duration: tendermint::evidence::Duration(Duration::from_secs(1)),
-                    // 1MB. Evidence of a light client attack carries a commit and
-                    // a validator set, about 5.4KB per validator.
+                    // 1MB. Evidence of a light client attack carries a commit, a
+                    // validator set and the guilty validators again, up to 7.4KB
+                    // per validator: it is sure to fit up to 142 validators.
                     max_bytes: 1024 * 1024,
                 },
                 validator: tendermint::consensus::params::ValidatorParams {

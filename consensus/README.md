@@ -5,6 +5,8 @@ dependency on elliptic-curve signatures for validators and node identities.
 
 - `patches/` — `git format-patch v0.37.18..quartz`, three commits
 - `build.sh` — clones CometBFT at `v0.37.18`, applies the patches, builds
+- `loadtest/` — size model of commits, votes, blocks and evidence, and a check
+  of it against sizes encoded by the patched engine
 
 The fork is **not** wire compatible with upstream CometBFT nodes.
 
@@ -124,14 +126,15 @@ ships at tag `v0.37.18`; it and the P2P/block protocol versions are unchanged).
 - The application has to use the same `PublicKey` field 4 and produce mldsa65
   keys in genesis and validator updates. Quartz does (`vendor/tendermint`,
   `vendor/tendermint-proto`).
-- Light client attack evidence contains a commit and a validator set, roughly
-  5.4 kB per validator (estimate, not measured). With the default
-  `evidence.max_bytes` of 1 MB and the 1 MB evidence message limit it stops
-  fitting at roughly 190 validators. Blocks, commits and duplicate vote
+- Light client attack evidence contains a commit, a validator set and the guilty
+  validators once more: about 7.4 kB per validator if all are guilty, 6 kB if a
+  third are (measured, see `loadtest/`). With `evidence.max_bytes` of 1 MB, as
+  in the Quartz genesis, and the 1 MB evidence message limit it is sure to
+  fit up to 142 validators. If fewer signed or fewer are guilty it is smaller
+  and fits somewhat further. Blocks, commits and duplicate vote
   evidence are not affected.
-- Vote gossip is about 30 times larger per vote; the default P2P rate limits
-  (`send_rate`/`recv_rate` 5 MB/s) were not tuned or load tested. Only a
-  4-validator local network was run.
+- Vote gossip is about 30 times larger per vote. Results of local load tests are
+  in `docs/quartz/load-test.md`; networks with real delays were not measured.
 - External remote signers (tmkms, Horcrux) do not support this key type or
   handshake.
 - Signatures are randomized, so two signatures of the same vote differ.
